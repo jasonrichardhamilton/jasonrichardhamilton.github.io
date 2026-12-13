@@ -337,6 +337,84 @@
 			display: none;
 		}
 
+		#calibration-overlay {
+			position: fixed;
+			z-index: 60;
+			inset: 0;
+			background: rgba(19, 31, 24, .38);
+			touch-action: none;
+		}
+
+		#calibration-overlay[hidden] {
+			display: none;
+		}
+
+		.calibration-instructions {
+			position: absolute;
+			top: 16px;
+			left: 50%;
+			width: min(360px, calc(100% - 32px));
+			padding: 14px 16px;
+			border: 1px solid var(--line);
+			border-radius: 8px;
+			background: var(--surface);
+			box-shadow: var(--shadow);
+			text-align: center;
+			transform: translateX(-50%);
+		}
+
+		.calibration-instructions strong,
+		.calibration-instructions span {
+			display: block;
+		}
+
+		.calibration-instructions span {
+			margin-top: 5px;
+			color: var(--muted);
+			font-size: 13px;
+		}
+
+		.calibration-instructions button {
+			margin-top: 10px;
+			padding: 6px 12px;
+			border: 1px solid var(--line);
+			border-radius: 5px;
+			background: #fff;
+			cursor: pointer;
+		}
+
+		#calibration-target {
+			position: absolute;
+			width: 48px;
+			height: 48px;
+			border: 2px solid #e32636;
+			border-radius: 50%;
+			background: rgba(255, 255, 255, .72);
+			box-shadow: 0 1px 5px rgba(0, 0, 0, .35);
+			cursor: crosshair;
+			transform: translate(-50%, -50%);
+		}
+
+		#calibration-target::before,
+		#calibration-target::after {
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			content: "";
+			background: #e32636;
+			transform: translate(-50%, -50%);
+		}
+
+		#calibration-target::before {
+			width: 2px;
+			height: 24px;
+		}
+
+		#calibration-target::after {
+			width: 24px;
+			height: 2px;
+		}
+
 		.settings-panel {
 			width: min(560px, 100%);
 			max-height: min(720px, 92vh);
@@ -622,6 +700,14 @@
 				<circle cx="12" cy="12" r="2" />
 			</svg>
 		</button>
+		<button id="calibrate-button" class="tool-button" type="button" aria-label="Calibrate pen position"
+			title="Calibrate pen position">
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M12 3v4m0 10v4M3 12h4m10 0h4" />
+				<circle cx="12" cy="12" r="5" />
+				<circle cx="12" cy="12" r="1" />
+			</svg>
+		</button>
 		<button id="mode-button" class="tool-button" type="button" aria-label="Switch to eraser" title="Pencil / eraser"
 			aria-pressed="false">
 			<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -708,17 +794,30 @@
 					embedding.</span><span>Preferences stored locally</span></footer>
 		</section>
 	</div>
+	<div id="calibration-overlay" role="dialog" aria-modal="true" aria-labelledby="calibration-title" hidden>
+		<div class="calibration-instructions">
+			<strong id="calibration-title">Pen position calibration</strong>
+			<span id="calibration-progress">Touch the center of each target with your Pencil.</span>
+			<button id="cancel-calibration" type="button">Cancel</button>
+		</div>
+		<div id="calibration-target" aria-label="Calibration target"></div>
+	</div>
 	<div id="status" role="status" aria-live="polite"></div>
 
 	<script>
 		(() => {
 			const STORAGE_KEY = 'slate-whiteboard-settings-v1';
-			const defaults = { links: [], selectedId: '', canvasOnTop: true, eraser: false, redPointer: false, size: 3, color: '#202923', toolbarHidden: false };
+			const defaults = { links: [], selectedId: '', canvasOnTop: true, eraser: false, redPointer: false, size: 3, color: '#202923', toolbarHidden: false, penOffset: { x: 0, y: 0 } };
 			const elements = {
 				canvas: document.getElementById('canvas-layer'),
 				eraserCursor: document.getElementById('eraser-cursor'),
 				redPointer: document.getElementById('red-pointer'),
 				pointerButton: document.getElementById('pointer-button'),
+				calibrateButton: document.getElementById('calibrate-button'),
+				calibrationOverlay: document.getElementById('calibration-overlay'),
+				calibrationProgress: document.getElementById('calibration-progress'),
+				calibrationTarget: document.getElementById('calibration-target'),
+				cancelCalibration: document.getElementById('cancel-calibration'),
 				workspace: document.getElementById('workspace'),
 				documentLayers: document.getElementById('document-layers'),
 				emptyState: document.getElementById('empty-state'),
@@ -747,20 +846,30 @@
 			let settings = loadSettings();
 			let drawing = false;
 			let lastPenPosition = null;
+			let calibrationSamples = [];
+			let calibrationIndex = 0;
 			let statusTimer;
 
 			function loadSettings() {
 				try {
 					const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-					return { ...defaults, ...saved, links: Array.isArray(saved.links) ? saved.links : [] };
+					const penOffset = saved.penOffset && Number.isFinite(saved.penOffset.x) && Number.isFinite(saved.penOffset.y)
+						? { x: saved.penOffset.x, y: saved.penOffset.y }
+						: { ...defaults.penOffset };
+					return { ...defaults, ...saved, penOffset, links: Array.isArray(saved.links) ? saved.links : [] };
 				} catch {
 					return { ...defaults };
 				}
 			}
 
 			function persist() {
-				try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); }
-				catch { showStatus('Could not save preferences in this browser.'); }
+				try {
+					localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+					return true;
+				} catch {
+					showStatus('Could not save preferences in this browser.');
+					return false;
+				}
 			}
 
 			function showStatus(message) {
@@ -917,8 +1026,69 @@
 
 			function pointFrom(event) {
 				const bounds = elements.canvas.getBoundingClientRect();
-				return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+				return {
+					x: event.clientX + settings.penOffset.x - bounds.left,
+					y: event.clientY + settings.penOffset.y - bounds.top
+				};
 			}
+
+			function calibratedClientPoint(event) {
+				return { clientX: event.clientX + settings.penOffset.x, clientY: event.clientY + settings.penOffset.y };
+			}
+
+			const calibrationTargets = [
+				{ x: 0.2, y: 0.2 },
+				{ x: 0.8, y: 0.2 },
+				{ x: 0.5, y: 0.5 },
+				{ x: 0.2, y: 0.8 },
+				{ x: 0.8, y: 0.8 }
+			];
+
+			function positionCalibrationTarget() {
+				const target = calibrationTargets[calibrationIndex];
+				elements.calibrationTarget.style.left = `${target.x * 100}%`;
+				elements.calibrationTarget.style.top = `${target.y * 100}%`;
+				elements.calibrationProgress.textContent = `Touch target ${calibrationIndex + 1} of ${calibrationTargets.length} with your Pencil.`;
+			}
+
+			function startCalibration() {
+				calibrationSamples = [];
+				calibrationIndex = 0;
+				drawing = false;
+				elements.calibrationOverlay.hidden = false;
+				positionCalibrationTarget();
+			}
+
+			function cancelCalibration() {
+				elements.calibrationOverlay.hidden = true;
+				calibrationSamples = [];
+			}
+
+			function completeCalibration() {
+				settings.penOffset = {
+					x: calibrationSamples.reduce((total, sample) => total + sample.x, 0) / calibrationSamples.length,
+					y: calibrationSamples.reduce((total, sample) => total + sample.y, 0) / calibrationSamples.length
+				};
+				const saved = persist();
+				cancelCalibration();
+				if (lastPenPosition) renderEraserCursor(lastPenPosition);
+				if (saved) showStatus('Pen position calibrated.');
+			}
+
+			elements.calibrationTarget.addEventListener('pointerdown', event => {
+				if (elements.calibrationOverlay.hidden || event.pointerType !== 'pen') return;
+				event.preventDefault();
+				const bounds = elements.calibrationTarget.getBoundingClientRect();
+				calibrationSamples.push({
+					x: bounds.left + bounds.width / 2 - event.clientX,
+					y: bounds.top + bounds.height / 2 - event.clientY
+				});
+				calibrationIndex += 1;
+				if (calibrationIndex === calibrationTargets.length) completeCalibration();
+				else positionCalibrationTarget();
+			});
+			elements.calibrateButton.addEventListener('click', startCalibration);
+			elements.cancelCalibration.addEventListener('click', cancelCalibration);
 
 			function eraserPressureScale(pressure) {
 				return Math.max(1, pressure * 20);
@@ -936,7 +1106,7 @@
 
 			function updateEraserCursor(event) {
 				if (event.pointerType !== 'pen') return;
-				lastPenPosition = { clientX: event.clientX, clientY: event.clientY, pressure: event.pressure || 0 };
+				lastPenPosition = { ...calibratedClientPoint(event), pressure: event.pressure || 0 };
 				renderEraserCursor(lastPenPosition);
 			}
 
@@ -1046,7 +1216,9 @@
 				if (event.target === elements.settingsBackdrop) closeSettings();
 			});
 			document.addEventListener('keydown', event => {
-				if (event.key === 'Escape' && !elements.settingsBackdrop.hidden) closeSettings();
+				if (event.key !== 'Escape') return;
+				if (!elements.calibrationOverlay.hidden) cancelCalibration();
+				else if (!elements.settingsBackdrop.hidden) closeSettings();
 			});
 
 			elements.linkForm.addEventListener('submit', event => {
