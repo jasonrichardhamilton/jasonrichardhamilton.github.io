@@ -32,9 +32,6 @@
 			height: 100%;
 			margin: 0;
 			overflow: hidden;
-			-webkit-user-select: none;
-			user-select: none;
-			-webkit-touch-callout: none;
 		}
 
 		body {
@@ -59,7 +56,6 @@
 			background-color: #f5f6f2;
 			background-image: radial-gradient(#cbd4cc 0.7px, transparent 0.7px);
 			background-size: 22px 22px;
-			touch-action: none;
 		}
 
 		#workspace.red-pointer-active::after {
@@ -76,10 +72,6 @@
 			inset: 0;
 			width: 100%;
 			height: 100%;
-			resize: none;
-			touch-action: none;
-			-webkit-user-select: none;
-			user-select: none;
 		}
 
 		.document-layer {
@@ -98,8 +90,6 @@
 			height: 100%;
 			border: 0;
 			background: #fff;
-			resize: none;
-			pointer-events: none;
 		}
 
 		#eraser-cursor {
@@ -197,10 +187,9 @@
 		}
 
 		#toolbar.is-hidden {
- 			opacity: 0;
- 			pointer-events: none;
-			-	transform: translate(-50%, -140%);
-			+	transform: translate(-50%, 140%);
+			opacity: 0;
+			pointer-events: none;
+			transform: translate(-50%, -140%);
 		}
 
 		.tool-button,
@@ -248,40 +237,6 @@
 			stroke-linejoin: round;
 		}
 
-		.preference-row {
-			margin-top: 20px;
-		}
-
-		#toolbar-position {
-			width: 100%;
-			height: 40px;
-			padding: 0 10px;
-			border: 1px solid #cdd6ce;
-			border-radius: 5px;
-			background: #fff;
-			color: var(--ink);
-		}
-
-		body.toolbar-bottom #toolbar {
-			top: auto;
-			bottom: 14px;
-		}
-
-		body.toolbar-bottom #toolbar.is-hidden {
-			transform: translate(-50%, 140%);
-		}
-
-		@media (max-width: 700px) {
-			body.toolbar-bottom #toolbar {
-			top: auto;
-			bottom: calc(10px + env(safe-area-inset-bottom));
-		}
-
-		body.toolbar-bottom #toolbar.is-hidden {
-			transform: translateY(150%);
-		}
-		}
-		
 		.divider {
 			width: 1px;
 			height: 24px;
@@ -747,13 +702,6 @@
 					<button class="primary" type="submit">Add link</button>
 				</div>
 			</form>
-			<div class="preference-row">
-				<label class="field-label" for="toolbar-position">Toolbar position</label>
-				<select id="toolbar-position">
-					<option value="top">Top</option>
-					<option value="bottom">Bottom</option>
-				</select>
-			</div>
 			<div class="section-label"><span>Saved documents</span><span id="link-count">0</span></div>
 			<div id="link-list" aria-live="polite"></div>
 			<footer class="settings-footer"><span>Documents open inside this workspace when the site allows
@@ -765,7 +713,7 @@
 	<script>
 		(() => {
 			const STORAGE_KEY = 'slate-whiteboard-settings-v1';
-			const defaults = { links: [], selectedId: '', canvasOnTop: true, eraser: false, redPointer: false, size: 3, color: '#202923', toolbarHidden: false, toolbarPosition: 'top' };
+			const defaults = { links: [], selectedId: '', canvasOnTop: true, eraser: false, redPointer: false, size: 3, color: '#202923', toolbarHidden: false };
 			const elements = {
 				canvas: document.getElementById('canvas-layer'),
 				eraserCursor: document.getElementById('eraser-cursor'),
@@ -776,7 +724,6 @@
 				emptyState: document.getElementById('empty-state'),
 				toolbar: document.getElementById('toolbar'),
 				toolbarButton: document.getElementById('toolbar-button'),
-				toolbarPosition: document.getElementById('toolbar-position'),
 				fullscreenButton: document.getElementById('fullscreen-button'),
 				modeButton: document.getElementById('mode-button'),
 				sizeSlider: document.getElementById('size-slider'),
@@ -1140,20 +1087,6 @@
 				setToolbarHidden(!settings.toolbarHidden);
 				persist();
 			});
-
-			function setToolbarPosition(position) {
-				const normalizedPosition = position === 'bottom' ? 'bottom' : 'top';
-				settings.toolbarPosition = normalizedPosition;
-				document.body.classList.toggle('toolbar-bottom', normalizedPosition === 'bottom');
-				elements.toolbarPosition.value = normalizedPosition;
-			}
-
-			elements.toolbarPosition.addEventListener('change', () => {
-				setToolbarPosition(elements.toolbarPosition.value);
-				persist();
-			});
-
-			setToolbarPosition(settings.toolbarPosition);
 
 			elements.sizeSlider.value = String(settings.size);
 			elements.sizeValue.textContent = `${settings.size} px`;
