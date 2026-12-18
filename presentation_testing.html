@@ -708,6 +708,12 @@
 				<circle cx="12" cy="12" r="1" />
 			</svg>
 		</button>
+		<button id="smooth-button" class="tool-button" type="button" aria-label="Turn off stroke smoothing"
+			title="Stroke smoothing: on" aria-pressed="true">
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M3 17c3-10 5 10 9 0s6-6 9-10" />
+			</svg>
+		</button>
 		<button id="mode-button" class="tool-button" type="button" aria-label="Switch to eraser" title="Pencil / eraser"
 			aria-pressed="false">
 			<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -807,12 +813,14 @@
 	<script>
 		(() => {
 			const STORAGE_KEY = 'slate-whiteboard-settings-v1';
-			const defaults = { links: [], selectedId: '', canvasOnTop: true, eraser: false, redPointer: false, size: 3, color: '#202923', toolbarHidden: false, penOffset: { x: 0, y: 0 } };
+			const SMOOTHING_FACTOR = .35;
+			const defaults = { links: [], selectedId: '', canvasOnTop: true, eraser: false, redPointer: false, smoothing: true, size: 3, color: '#202923', toolbarHidden: false, penOffset: { x: 0, y: 0 } };
 			const elements = {
 				canvas: document.getElementById('canvas-layer'),
 				eraserCursor: document.getElementById('eraser-cursor'),
 				redPointer: document.getElementById('red-pointer'),
 				pointerButton: document.getElementById('pointer-button'),
+				smoothButton: document.getElementById('smooth-button'),
 				calibrateButton: document.getElementById('calibrate-button'),
 				calibrationOverlay: document.getElementById('calibration-overlay'),
 				calibrationProgress: document.getElementById('calibration-progress'),
@@ -846,6 +854,8 @@
 			let settings = loadSettings();
 			let drawing = false;
 			let lastPenPosition = null;
+			let lastStrokePoint = null;
+			let lastStrokeMidpoint = null;
 			let calibrationSamples = [];
 			let calibrationIndex = 0;
 			let statusTimer;
@@ -989,6 +999,13 @@
 				else elements.redPointer.classList.remove('visible');
 			}
 
+			function setSmoothing(enabled) {
+				settings.smoothing = enabled;
+				elements.smoothButton.setAttribute('aria-pressed', String(enabled));
+				elements.smoothButton.setAttribute('aria-label', enabled ? 'Turn off stroke smoothing' : 'Turn on stroke smoothing');
+				elements.smoothButton.title = `Stroke smoothing: ${enabled ? 'on' : 'off'}`;
+			}
+
 			function setMode() {
 				elements.modeButton.setAttribute('aria-pressed', String(settings.eraser));
 				elements.modeButton.setAttribute('aria-label', settings.eraser ? 'Switch to pencil' : 'Switch to eraser');
@@ -1110,6 +1127,38 @@
 				renderEraserCursor(lastPenPosition);
 			}
 
+			function drawSmoothedPoint(point) {
+				const previous = lastStrokePoint;
+				const filtered = {
+					x: previous.x + (point.x - previous.x) * SMOOTHING_FACTOR,
+					y: previous.y + (point.y - previous.y) * SMOOTHING_FACTOR
+				};
+				const midpoint = {
+					x: (previous.x + filtered.x) / 2,
+					y: (previous.y + filtered.y) / 2
+				};
+				context.beginPath();
+				context.moveTo(lastStrokeMidpoint.x, lastStrokeMidpoint.y);
+				context.quadraticCurveTo(previous.x, previous.y, midpoint.x, midpoint.y);
+				context.stroke();
+				lastStrokePoint = filtered;
+				lastStrokeMidpoint = midpoint;
+			}
+
+			function stopDrawing(event) {
+				if (event.pointerType !== 'pen' || !drawing) return;
+				if (settings.smoothing && lastStrokePoint && lastStrokeMidpoint) {
+					const endpoint = event.type === 'pointerup' ? pointFrom(event) : lastStrokePoint;
+					context.beginPath();
+					context.moveTo(lastStrokeMidpoint.x, lastStrokeMidpoint.y);
+					context.quadraticCurveTo(lastStrokePoint.x, lastStrokePoint.y, endpoint.x, endpoint.y);
+					context.stroke();
+				}
+				drawing = false;
+				lastStrokePoint = null;
+				lastStrokeMidpoint = null;
+			}
+
 			elements.canvas.addEventListener('pointerdown', event => {
 				if (settings.redPointer || event.pointerType !== 'pen' || !settings.canvasOnTop) return;
 				event.preventDefault();
@@ -1117,6 +1166,8 @@
 				updateEraserCursor(event);
 				const point = pointFrom(event);
 				drawing = true;
+				lastStrokePoint = settings.smoothing ? point : null;
+				lastStrokeMidpoint = settings.smoothing ? point : null;
 				context.beginPath();
 				context.moveTo(point.x, point.y);
 				context.globalCompositeOperation = settings.eraser ? 'destination-out' : 'source-over';
@@ -1137,16 +1188,16 @@
 				for (const pointEvent of events) {
 					const point = pointFrom(pointEvent);
 					if (settings.eraser) context.lineWidth = settings.size * eraserPressureScale(pointEvent.pressure);
-					context.lineTo(point.x, point.y);
-					context.stroke();
-					context.beginPath();
-					context.moveTo(point.x, point.y);
+					if (settings.smoothing) drawSmoothedPoint(point);
+					else {
+						context.lineTo(point.x, point.y);
+						context.stroke();
+						context.beginPath();
+						context.moveTo(point.x, point.y);
+					}
 				}
 			});
 
-			function stopDrawing(event) {
-				if (event.pointerType === 'pen') drawing = false;
-			}
 			elements.canvas.addEventListener('pointerup', stopDrawing);
 			elements.canvas.addEventListener('pointercancel', stopDrawing);
 			elements.canvas.addEventListener('pointerleave', () => {
@@ -1166,6 +1217,10 @@
 
 			elements.pointerButton.addEventListener('click', () => {
 				setRedPointer(!settings.redPointer);
+				persist();
+			});
+			elements.smoothButton.addEventListener('click', () => {
+				setSmoothing(!settings.smoothing);
 				persist();
 			});
 			elements.modeButton.addEventListener('click', () => {
@@ -1264,6 +1319,7 @@
 			elements.sizeValue.textContent = `${settings.size} px`;
 			elements.colorPicker.value = settings.color;
 			setRedPointer(settings.redPointer);
+			setSmoothing(settings.smoothing);
 			setMode();
 			setCanvasOrder();
 			setToolbarHidden(settings.toolbarHidden);
