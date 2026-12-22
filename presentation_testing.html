@@ -1,1333 +1,3758 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-
 <head>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-	<meta name="apple-mobile-web-app-capable" content="yes">
-	<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-	<meta name="theme-color" content="#edf1ed">
-	<title>Slate | Presentation Whiteboard</title>
-	<style>
-		:root {
-			color-scheme: light;
-			--ink: #202923;
-			--muted: #64716a;
-			--line: #d8dfd9;
-			--surface: rgba(255, 255, 255, .94);
-			--accent: #176b58;
-			--accent-soft: #e1f0e9;
-			--shadow: 0 10px 30px rgba(29, 47, 37, .14);
-			font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif;
-			font-synthesis: none;
-		}
-
-		* {
-			box-sizing: border-box;
-		}
-
-		html,
-		body {
-			width: 100%;
-			height: 100%;
-			margin: 0;
-			overflow: hidden;
-		}
-
-		body {
-			color: var(--ink);
-			background: #edf1ed;
-		}
-
-		button,
-		input,
-		select {
-			font: inherit;
-		}
-
-		button {
-			color: inherit;
-		}
-
-		#workspace {
-			position: fixed;
-			inset: 0;
-			overflow: hidden;
-			background-color: #f5f6f2;
-			background-image: radial-gradient(#cbd4cc 0.7px, transparent 0.7px);
-			background-size: 22px 22px;
-		}
-
-		#workspace.red-pointer-active::after {
-			position: absolute;
-			z-index: 20;
-			inset: 0;
-			content: "";
-			cursor: none;
-		}
-
-		.document-layer,
-		#canvas-layer {
-			position: absolute;
-			inset: 0;
-			width: 100%;
-			height: 100%;
-		}
-
-		.document-layer {
-			z-index: 2;
-			background: #fff;
-			visibility: hidden;
-		}
-
-		.document-layer.active {
-			visibility: visible;
-		}
-
-		.document-layer iframe {
-			display: block;
-			width: 100%;
-			height: 100%;
-			border: 0;
-			background: #fff;
-		}
-
-		#eraser-cursor {
-			position: fixed;
-			z-index: 20;
-			display: none;
-			border: 1px dashed rgba(32, 41, 35, .85);
-			border-radius: 50%;
-			pointer-events: none;
-			transform: translate(-50%, -50%);
-		}
-
-		#eraser-cursor.visible {
-			display: block;
-		}
-
-		#red-pointer {
-			position: fixed;
-			z-index: 21;
-			display: none;
-			width: 14px;
-			height: 14px;
-			border: 2px solid #fff;
-			border-radius: 50%;
-			background: #e32636;
-			box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
-			pointer-events: none;
-			transform: translate(-50%, -50%);
-		}
-
-		#red-pointer.visible {
-			display: block;
-		}
-
-		#canvas-layer {
-			z-index: 10;
-			display: block;
-			background: transparent;
-			touch-action: none;
-			-webkit-user-select: none;
-			user-select: none;
-			pointer-events: auto;
-		}
-
-		#canvas-layer.document-on-top {
-			z-index: 1;
-			pointer-events: none;
-		}
-
-		#empty-state {
-			position: absolute;
-			left: 50%;
-			top: 50%;
-			transform: translate(-50%, -50%);
-			color: #78857c;
-			text-align: center;
-			pointer-events: none;
-		}
-
-		#empty-state strong {
-			display: block;
-			color: #3d5146;
-			font: 500 26px Georgia, serif;
-		}
-
-		#empty-state span {
-			display: block;
-			margin-top: 8px;
-			font-size: 13px;
-		}
-
-		#toolbar {
-			position: fixed;
-			z-index: 30;
-			top: 14px;
-			left: 50%;
-			display: flex;
-			align-items: center;
-			gap: 5px;
-			max-width: calc(100vw - 150px);
-			padding: 7px;
-			overflow-x: auto;
-			border: 1px solid rgba(25, 55, 40, .12);
-			border-radius: 9px;
-			background: var(--surface);
-			box-shadow: var(--shadow);
-			backdrop-filter: blur(14px);
-			transform: translateX(-50%);
-			transition: opacity .18s ease, transform .18s ease;
-			scrollbar-width: none;
-		}
-
-		#toolbar::-webkit-scrollbar {
-			display: none;
-		}
-
-		#toolbar.is-hidden {
-			opacity: 0;
-			pointer-events: none;
-			transform: translate(-50%, -140%);
-		}
-
-		.tool-button,
-		.system-button {
-			display: inline-grid;
-			place-items: center;
-			flex: 0 0 auto;
-			width: 38px;
-			height: 38px;
-			padding: 0;
-			border: 1px solid transparent;
-			border-radius: 6px;
-			background: transparent;
-			cursor: pointer;
-		}
-
-		.tool-button:hover,
-		.system-button:hover {
-			background: #eef3ef;
-		}
-
-		.tool-button[aria-pressed="true"] {
-			color: var(--accent);
-			background: var(--accent-soft);
-			border-color: #c6e0d4;
-		}
-
-		.tool-button:focus-visible,
-		.system-button:focus-visible,
-		select:focus-visible,
-		input:focus-visible,
-		.primary:focus-visible {
-			outline: 2px solid #28836b;
-			outline-offset: 2px;
-		}
-
-		.tool-button svg,
-		.system-button svg {
-			width: 20px;
-			height: 20px;
-			fill: none;
-			stroke: currentColor;
-			stroke-width: 1.8;
-			stroke-linecap: round;
-			stroke-linejoin: round;
-		}
-
-		.divider {
-			width: 1px;
-			height: 24px;
-			flex: 0 0 1px;
-			margin: 0 3px;
-			background: var(--line);
-		}
-
-		.size-control {
-			display: flex;
-			align-items: center;
-			gap: 5px;
-			padding: 0 5px;
-		}
-
-		.size-control input {
-			width: 84px;
-			accent-color: var(--accent);
-		}
-
-		#size-value {
-			width: 25px;
-			color: var(--muted);
-			font-size: 12px;
-			text-align: right;
-		}
-
-		#color-picker {
-			width: 30px;
-			height: 30px;
-			padding: 2px;
-			border: 1px solid var(--line);
-			border-radius: 6px;
-			background: white;
-			cursor: pointer;
-		}
-
-		#color-picker::-webkit-color-swatch-wrapper {
-			padding: 1px;
-		}
-
-		#color-picker::-webkit-color-swatch {
-			border: 0;
-			border-radius: 3px;
-		}
-
-		#color-picker::-moz-color-swatch {
-			border: 0;
-			border-radius: 3px;
-		}
-
-		#document-select {
-			width: 150px;
-			max-width: 25vw;
-			height: 36px;
-			padding: 0 8px;
-			border: 1px solid var(--line);
-			border-radius: 6px;
-			background: #fff;
-			color: var(--ink);
-		}
-
-		#document-select:disabled {
-			color: #8b958e;
-		}
-
-		#system-controls {
-			position: fixed;
-			z-index: 40;
-			top: 14px;
-			right: 14px;
-			display: flex;
-			gap: 6px;
-		}
-
-		.system-button {
-			border-color: rgba(25, 55, 40, .12);
-			background: var(--surface);
-			box-shadow: 0 4px 15px rgba(29, 47, 37, .1);
-		}
-
-		.system-button svg {
-			width: 19px;
-			height: 19px;
-		}
-
-		#settings-backdrop {
-			position: fixed;
-			z-index: 50;
-			inset: 0;
-			display: grid;
-			place-items: center;
-			padding: 18px;
-			background: rgba(19, 31, 24, .32);
-		}
-
-		#settings-backdrop[hidden] {
-			display: none;
-		}
-
-		#calibration-overlay {
-			position: fixed;
-			z-index: 60;
-			inset: 0;
-			background: rgba(19, 31, 24, .38);
-			touch-action: none;
-		}
-
-		#calibration-overlay[hidden] {
-			display: none;
-		}
-
-		.calibration-instructions {
-			position: absolute;
-			top: 16px;
-			left: 50%;
-			width: min(360px, calc(100% - 32px));
-			padding: 14px 16px;
-			border: 1px solid var(--line);
-			border-radius: 8px;
-			background: var(--surface);
-			box-shadow: var(--shadow);
-			text-align: center;
-			transform: translateX(-50%);
-		}
-
-		.calibration-instructions strong,
-		.calibration-instructions span {
-			display: block;
-		}
-
-		.calibration-instructions span {
-			margin-top: 5px;
-			color: var(--muted);
-			font-size: 13px;
-		}
-
-		.calibration-instructions button {
-			margin-top: 10px;
-			padding: 6px 12px;
-			border: 1px solid var(--line);
-			border-radius: 5px;
-			background: #fff;
-			cursor: pointer;
-		}
-
-		#calibration-target {
-			position: absolute;
-			width: 48px;
-			height: 48px;
-			border: 2px solid #e32636;
-			border-radius: 50%;
-			background: rgba(255, 255, 255, .72);
-			box-shadow: 0 1px 5px rgba(0, 0, 0, .35);
-			cursor: crosshair;
-			transform: translate(-50%, -50%);
-		}
-
-		#calibration-target::before,
-		#calibration-target::after {
-			position: absolute;
-			top: 50%;
-			left: 50%;
-			content: "";
-			background: #e32636;
-			transform: translate(-50%, -50%);
-		}
-
-		#calibration-target::before {
-			width: 2px;
-			height: 24px;
-		}
-
-		#calibration-target::after {
-			width: 24px;
-			height: 2px;
-		}
-
-		.settings-panel {
-			width: min(560px, 100%);
-			max-height: min(720px, 92vh);
-			overflow: auto;
-			padding: 24px;
-			border: 1px solid #dbe2dc;
-			border-radius: 10px;
-			background: #fbfcf9;
-			box-shadow: 0 24px 70px rgba(20, 35, 26, .24);
-			animation: panel-in .18s ease-out;
-		}
-
-		@keyframes panel-in {
-			from {
-				opacity: 0;
-				transform: translateY(8px);
-			}
-
-			to {
-				opacity: 1;
-				transform: translateY(0);
-			}
-		}
-
-		.settings-heading {
-			display: flex;
-			align-items: flex-start;
-			justify-content: space-between;
-			gap: 16px;
-			margin-bottom: 22px;
-		}
-
-		.settings-heading h1 {
-			margin: 0;
-			font: 500 28px Georgia, serif;
-		}
-
-		.settings-heading p {
-			margin: 6px 0 0;
-			color: var(--muted);
-			font-size: 13px;
-		}
-
-		.close-button {
-			width: 34px;
-			height: 34px;
-			border: 0;
-			border-radius: 6px;
-			background: transparent;
-			font-size: 22px;
-			cursor: pointer;
-		}
-
-		.close-button:hover {
-			background: #edf1ed;
-		}
-
-		.field-label {
-			display: block;
-			margin: 0 0 7px;
-			color: #425148;
-			font-size: 12px;
-			font-weight: 650;
-		}
-
-		.link-entry {
-			display: grid;
-			grid-template-columns: 1fr 2fr auto;
-			gap: 8px;
-		}
-
-		.link-entry input {
-			min-width: 0;
-			height: 40px;
-			padding: 0 10px;
-			border: 1px solid #cdd6ce;
-			border-radius: 5px;
-			background: #fff;
-		}
-
-		.primary {
-			min-height: 40px;
-			padding: 0 14px;
-			border: 0;
-			border-radius: 5px;
-			background: var(--accent);
-			color: #fff;
-			font-size: 13px;
-			font-weight: 600;
-			cursor: pointer;
-		}
-
-		.primary:hover {
-			background: #105846;
-		}
-
-		.section-label {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			margin: 23px 0 9px;
-			color: #48574d;
-			font-size: 12px;
-			font-weight: 650;
-		}
-
-		#link-list {
-			display: grid;
-			gap: 7px;
-		}
-
-		.link-row {
-			display: flex;
-			align-items: center;
-			gap: 10px;
-			min-width: 0;
-			padding: 10px;
-			border: 1px solid #e0e6e0;
-			border-radius: 6px;
-			background: #fff;
-		}
-
-		.link-details {
-			flex: 1;
-			min-width: 0;
-		}
-
-		.link-name {
-			display: block;
-			overflow: hidden;
-			font-size: 13px;
-			font-weight: 600;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		.link-url {
-			display: block;
-			overflow: hidden;
-			margin-top: 3px;
-			color: #77837a;
-			font-size: 11px;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		.open-link {
-			flex: 0 0 auto;
-			color: var(--accent);
-			font-size: 12px;
-			text-decoration: none;
-		}
-
-		.remove-link {
-			flex: 0 0 auto;
-			width: 30px;
-			height: 30px;
-			border: 0;
-			border-radius: 5px;
-			background: transparent;
-			color: #8a5149;
-			font-size: 18px;
-			cursor: pointer;
-		}
-
-		.remove-link:hover {
-			background: #faece9;
-		}
-
-		.empty-links {
-			padding: 16px 10px;
-			border: 1px dashed #cbd5cd;
-			border-radius: 6px;
-			color: #758178;
-			font-size: 13px;
-			text-align: center;
-		}
-
-		.settings-footer {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			gap: 12px;
-			margin-top: 19px;
-			color: #78847b;
-			font-size: 11px;
-		}
-
-		#status {
-			position: fixed;
-			z-index: 45;
-			bottom: 16px;
-			left: 50%;
-			padding: 8px 12px;
-			border-radius: 5px;
-			background: #202923;
-			color: #fff;
-			font-size: 12px;
-			opacity: 0;
-			pointer-events: none;
-			transform: translate(-50%, 8px);
-			transition: opacity .18s, transform .18s;
-		}
-
-		#status.visible {
-			opacity: 1;
-			transform: translate(-50%, 0);
-		}
-
-		@media (max-width: 700px) {
-			#toolbar {
-				top: 62px;
-				left: 10px;
-				right: 10px;
-				max-width: none;
-				transform: none;
-			}
-
-			#toolbar.is-hidden {
-				transform: translateY(-150%);
-			}
-
-			#system-controls {
-				top: 10px;
-				right: 10px;
-			}
-
-			#document-select {
-				width: 120px;
-				max-width: 32vw;
-			}
-
-			.settings-panel {
-				padding: 19px;
-			}
-
-			.link-entry {
-				grid-template-columns: 1fr auto;
-			}
-
-			.link-entry #link-url {
-				grid-column: 1 / -1;
-				grid-row: 2;
-			}
-
-			.link-entry .primary {
-				grid-column: 2;
-				grid-row: 1;
-			}
-
-			.settings-footer {
-				align-items: flex-start;
-				flex-direction: column;
-			}
-		}
-
-		@media (prefers-reduced-motion: reduce) {
-
-			*,
-			*::before,
-			*::after {
-				animation-duration: .01ms !important;
-				transition-duration: .01ms !important;
-			}
-		}
-	</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="InkLayer — A transparent Apple Pencil annotation canvas for iPad with handwriting smoothing, saved Google Slides/Docs/PDF layers, and a dockable floating toolbar.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="InkLayer">
+  <meta name="theme-color" content="#f5f5f7">
+  <title>InkLayer — Transparent Apple Pencil Canvas</title>
+
+  <!-- Inline SVG App Icon & Favicon (single-file friendly) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230071e3'/%3E%3Cpath d='M36 90c10-22 22-38 44-50l10 10c-12 22-28 34-50 44l-4-4z' fill='white'/%3E%3Cpath d='M84 30c4-4 10-4 14 0s4 10 0 14l-4 4-14-14 4-4z' fill='%23d0e6ff'/%3E%3Cpath d='M28 98l12-4-8-8-4 12z' fill='%231c1c1e'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" id="apple-touch-icon-link" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230071e3'/%3E%3Cpath d='M50 126c14-31 31-53 62-70l14 14c-17 31-39 48-70 62l-6-6z' fill='white'/%3E%3Cpath d='M118 42c6-6 14-6 20 0s6 14 0 20l-6 6-20-20 6-6z' fill='%23d0e6ff'/%3E%3Cpath d='M39 138l17-6-11-11-6 17z' fill='%231c1c1e'/%3E%3C/svg%3E">
+
+  <style>
+    /* ============================================================
+       DESIGN TOKENS & RESET
+       ============================================================ */
+    :root {
+      --bg-glass: rgba(252, 252, 254, 0.88);
+      --bg-glass-strong: rgba(255, 255, 255, 0.96);
+      --bg-subtle: rgba(118, 118, 128, 0.12);
+      --bg-subtle-hover: rgba(118, 118, 128, 0.2);
+      --text-primary: #1c1c1e;
+      --text-secondary: #5a5a60;
+      --text-tertiary: #8e8e93;
+      --accent: #0071e3;
+      --accent-soft: rgba(0, 113, 227, 0.12);
+      --danger: #d92d20;
+      --danger-soft: rgba(217, 45, 32, 0.12);
+      --success: #0f7b4f;
+      --success-soft: rgba(15, 123, 79, 0.12);
+      --border: rgba(0, 0, 0, 0.1);
+      --border-strong: rgba(0, 0, 0, 0.16);
+      --shadow-toolbar: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
+      --shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+      --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.22), 0 4px 16px rgba(0, 0, 0, 0.08);
+      --radius-pill: 999px;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 9px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: fixed;
+      inset: 0;
+      overscroll-behavior: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    button, select, input {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    /* ============================================================
+       BACKDROP & OPTIONAL WRITING GUIDES (Underlay only, never exported)
+       ============================================================ */
+    #app-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background-color: #ffffff;
+      transition: background-color 220ms ease;
+      pointer-events: none;
+    }
+
+    #app-backdrop[data-theme="white"] {
+      background-color: #ffffff;
+    }
+
+    #app-backdrop[data-theme="paper"] {
+      background-color: #fbf9f3;
+    }
+
+    #app-backdrop[data-theme="dark"] {
+      background-color: #16181d;
+    }
+
+    #app-backdrop[data-theme="checker"] {
+      background-color: #f4f4f6;
+      background-image:
+        linear-gradient(45deg, #e5e5ea 25%, transparent 25%),
+        linear-gradient(-45deg, #e5e5ea 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e5e5ea 75%),
+        linear-gradient(-45deg, transparent 75%, #e5e5ea 75%);
+      background-size: 28px 28px;
+      background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+    }
+
+    #guide-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+
+    #guide-overlay[data-guide="ruled"] {
+      opacity: 1;
+      background-image: linear-gradient(to bottom, transparent 35px, rgba(0, 113, 227, 0.16) 36px);
+      background-size: 100% 36px;
+      background-position: 0 12px;
+    }
+
+    #guide-overlay[data-guide="grid"] {
+      opacity: 1;
+      background-image:
+        linear-gradient(to right, rgba(60, 60, 67, 0.1) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(60, 60, 67, 0.1) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    #guide-overlay[data-guide="dots"] {
+      opacity: 1;
+      background-image: radial-gradient(rgba(60, 60, 67, 0.24) 1.25px, transparent 1.25px);
+      background-size: 24px 24px;
+      background-position: 12px 12px;
+    }
+
+    #app-backdrop[data-theme="dark"] ~ #guide-overlay[data-guide="ruled"] {
+      background-image: linear-gradient(to bottom, transparent 35px, rgba(160, 196, 255, 0.18) 36px);
+    }
+    #app-backdrop[data-theme="dark"] ~ #guide-overlay[data-guide="grid"] {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    }
+    #app-backdrop[data-theme="dark"] ~ #guide-overlay[data-guide="dots"] {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.25px, transparent 1.25px);
+    }
+
+    /* Subtle center watermark when no link is open and canvas is empty */
+    #empty-hint {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding: 24px;
+      transition: opacity 260ms ease;
+    }
+
+    #empty-hint.is-hidden {
+      opacity: 0;
+    }
+
+    .empty-hint-card {
+      max-width: 360px;
+      color: var(--text-tertiary);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #app-backdrop[data-theme="dark"] ~ #empty-hint .empty-hint-card {
+      color: rgba(255, 255, 255, 0.42);
+    }
+
+    .empty-hint-card h1 {
+      margin: 0 0 6px;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .empty-hint-card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    /* ============================================================
+       DOCUMENT / EMBED LAYERS CONTAINER
+       ============================================================ */
+    #layers-container {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #layers-container.is-on-top {
+      z-index: 30;
+    }
+
+    .doc-layer {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .doc-layer.is-active {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    #layers-container.is-on-top .doc-layer.is-active {
+      pointer-events: auto;
+    }
+
+    /* When canvas is on top AND pointer tool is selected, let interactions pass through to doc */
+    body[data-tool="pointer"] #layers-container .doc-layer.is-active {
+      pointer-events: auto;
+    }
+
+    .doc-layer iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #ffffff;
+    }
+
+    .doc-layer-loading {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-glass-strong);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-toolbar);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+
+    .doc-layer.is-loaded .doc-layer-loading {
+      opacity: 0;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(0, 113, 227, 0.22);
+      border-top-color: var(--accent);
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ============================================================
+       TRANSPARENT DRAWING CANVASES
+       Main canvas holds committed strokes & erases.
+       Live canvas renders active pencil stroke for silky 120Hz ink.
+       ============================================================ */
+    #draw-canvas,
+    #live-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    #draw-canvas {
+      z-index: 20;
+      touch-action: none;
+      pointer-events: auto;
+      cursor: crosshair;
+    }
+
+    #live-canvas {
+      z-index: 21;
+      touch-action: none;
+      pointer-events: none;
+    }
+
+    body[data-tool="eraser"] #draw-canvas {
+      cursor: none;
+    }
+
+    body[data-tool="pointer"] #draw-canvas,
+    body[data-layer-top="true"] #draw-canvas {
+      pointer-events: none;
+      cursor: default;
+    }
+
+    /* Custom subtle circular eraser cursor */
+    #eraser-cursor {
+      position: fixed;
+      z-index: 25;
+      border-radius: 50%;
+      border: 1.5px solid rgba(28, 28, 30, 0.72);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8) inset, 0 0 0 1px rgba(255, 255, 255, 0.65);
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      transition: opacity 100ms ease;
+    }
+
+    #eraser-cursor.is-visible {
+      opacity: 1;
+    }
+
+    /* ============================================================
+       FLOATING GLASS TOOLBAR
+       ============================================================ */
+    #toolbar-wrap {
+      position: fixed;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      display: flex;
+      justify-content: center;
+      padding-left: max(10px, var(--safe-left));
+      padding-right: max(10px, var(--safe-right));
+      pointer-events: none;
+      transition: transform 280ms var(--ease-out), opacity 220ms ease;
+    }
+
+    #toolbar-wrap[data-position="top"] {
+      top: max(10px, var(--safe-top));
+    }
+
+    #toolbar-wrap[data-position="bottom"] {
+      bottom: max(10px, var(--safe-bottom));
+    }
+
+    #toolbar-wrap.is-hidden[data-position="top"] {
+      transform: translateY(calc(-100% - 28px));
+      opacity: 0;
+    }
+
+    #toolbar-wrap.is-hidden[data-position="bottom"] {
+      transform: translateY(calc(100% + 28px));
+      opacity: 0;
+    }
+
+    #toolbar {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      padding: 6px 8px;
+      border-radius: 20px;
+      background: var(--bg-glass);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-toolbar);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    #toolbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tb-group {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .tb-divider {
+      width: 1px;
+      height: 24px;
+      background: var(--border);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    /* Segmented Tool Toggle (Pencil / Eraser / Pointer) */
+    .segmented {
+      display: flex;
+      align-items: center;
+      background: var(--bg-subtle);
+      border-radius: 13px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 36px;
+      min-width: 38px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn:active {
+      transform: scale(0.96);
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: #ffffff;
+      color: var(--accent);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    }
+
+    .seg-btn svg,
+    .tb-btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    /* General Toolbar Buttons */
+    .tb-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 38px;
+      min-width: 38px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 140ms ease, color 140ms ease, transform 80ms ease;
+    }
+
+    .tb-btn:hover:not(:disabled) {
+      background: var(--bg-subtle);
+    }
+
+    .tb-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .tb-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .tb-btn.is-open {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tb-btn.is-danger:hover:not(:disabled) {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .tb-btn.is-layer-top {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .tb-btn.is-layer-top:hover {
+      background: #0066cc;
+    }
+
+    .tb-btn.is-canvas-top {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .tb-btn.is-canvas-top:hover {
+      background: var(--bg-subtle-hover);
+    }
+
+    .tb-btn.is-icon {
+      padding: 0;
+      width: 38px;
+    }
+
+    .tb-btn:focus-visible,
+    .seg-btn:focus-visible,
+    .tb-select:focus-visible,
+    .btn:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Weight button visual dot */
+    .weight-preview-wrap {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--bg-subtle);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .weight-dot {
+      border-radius: 50%;
+      background: var(--text-primary);
+      display: block;
+      max-width: 18px;
+      max-height: 18px;
+      min-width: 3px;
+      min-height: 3px;
+    }
+
+    /* Color button swatch */
+    .color-ring {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 0 1.25px rgba(0, 0, 0, 0.24);
+      display: block;
+      flex-shrink: 0;
+    }
+
+    /* Link Dropdown Select */
+    .select-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .tb-select {
+      appearance: none;
+      -webkit-appearance: none;
+      height: 36px;
+      min-width: 138px;
+      max-width: 205px;
+      padding: 0 28px 0 10px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-overflow: ellipsis;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .tb-select:hover {
+      background: #ffffff;
+      border-color: var(--border-strong);
+    }
+
+    .select-chevron {
+      position: absolute;
+      right: 9px;
+      width: 14px;
+      height: 14px;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .layer-quick-actions {
+      display: none;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .layer-quick-actions.is-visible {
+      display: flex;
+    }
+
+    /* Restore Toolbar Tab (when hidden) */
+    #toolbar-show-tab {
+      position: fixed;
+      left: 50%;
+      z-index: 60;
+      transform: translateX(-50%) scale(0.9);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      background: var(--bg-glass);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      backdrop-filter: blur(20px) saturate(180%);
+      box-shadow: var(--shadow-toolbar);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease, transform 220ms var(--ease-out);
+    }
+
+    #toolbar-show-tab[data-position="top"] {
+      top: max(10px, var(--safe-top));
+    }
+
+    #toolbar-show-tab[data-position="bottom"] {
+      bottom: max(10px, var(--safe-bottom));
+    }
+
+    #toolbar-show-tab.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) scale(1);
+    }
+
+    #toolbar-show-tab svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    /* ============================================================
+       ANCHORED POPOVERS (Weight, Color, Clear Confirm)
+       ============================================================ */
+    .popover {
+      position: fixed;
+      z-index: 55;
+      min-width: 244px;
+      max-width: min(310px, calc(100vw - 24px));
+      padding: 14px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-glass-strong);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-popover);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(6px) scale(0.97);
+      transition: opacity 150ms ease, transform 180ms var(--ease-out), visibility 150ms ease;
+    }
+
+    .popover.is-open {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+    }
+
+    .popover-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 0 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .popover-value {
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    /* Weight Preview Curve Box */
+    .stroke-preview-box {
+      height: 54px;
+      border-radius: 12px;
+      background: #f5f5f7;
+      border: 1px solid rgba(0, 0, 0, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    .weight-presets {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .preset-btn {
+      height: 36px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      padding: 0;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+
+    .preset-btn .dot {
+      border-radius: 50%;
+      background: var(--text-primary);
+      display: block;
+    }
+
+    .preset-btn.is-selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .preset-btn.is-selected .dot {
+      background: var(--accent);
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(118, 118, 128, 0.22);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 0.5px solid rgba(0, 0, 0, 0.14);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+      cursor: pointer;
+    }
+
+    /* Color Swatches */
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .swatch-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
+      cursor: pointer;
+      padding: 0;
+      transition: transform 110ms ease, box-shadow 110ms ease;
+    }
+
+    .swatch-btn:hover {
+      transform: scale(1.08);
+    }
+
+    .swatch-btn.is-selected {
+      box-shadow: 0 0 0 2.5px var(--accent);
+      transform: scale(1.05);
+    }
+
+    .custom-color-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .custom-color-row label {
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    input[type="color"] {
+      width: 42px;
+      height: 30px;
+      padding: 1px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: #ffffff;
+      cursor: pointer;
+    }
+
+    .clear-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    /* ============================================================
+       TOAST / PALM REJECTION HINT
+       ============================================================ */
+    #toast-stack {
+      position: fixed;
+      left: 50%;
+      bottom: max(68px, calc(var(--safe-bottom) + 64px));
+      transform: translateX(-50%);
+      z-index: 70;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    body[data-toolbar-pos="bottom"] #toast-stack {
+      bottom: auto;
+      top: max(18px, calc(var(--safe-top) + 12px));
+    }
+
+    .toast {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(28, 28, 30, 0.88);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 180ms ease, transform 200ms var(--ease-out);
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ============================================================
+       SETTINGS MODAL SHEET
+       ============================================================ */
+    #settings-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
+      background: rgba(0, 0, 0, 0.34);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 200ms ease, visibility 200ms ease;
+    }
+
+    #settings-overlay.is-open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    #settings-dialog {
+      width: 100%;
+      max-width: 680px;
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: #f5f5f7;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      box-shadow: var(--shadow-sheet);
+      overflow: hidden;
+      transform: translateY(14px) scale(0.98);
+      transition: transform 240ms var(--ease-out);
+    }
+
+    #settings-overlay.is-open #settings-dialog {
+      transform: translateY(0) scale(1);
+    }
+
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      background: rgba(255, 255, 255, 0.92);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .settings-header h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .settings-subtitle {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .settings-body {
+      padding: 18px 20px 24px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .section-label {
+      padding: 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .settings-card {
+      background: #ffffff;
+      border-radius: 16px;
+      border: 1px solid rgba(0, 0, 0, 0.07);
+      overflow: hidden;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    }
+
+    .setting-row:last-child {
+      border-bottom: 0;
+    }
+
+    .setting-row.is-column {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+    }
+
+    .setting-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .setting-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .setting-desc {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.38;
+    }
+
+    .setting-control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .setting-control select,
+    .setting-control input[type="number"] {
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      background: #ffffff;
+      color: var(--text-primary);
+      font-size: 13px;
+    }
+
+    .slider-control {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 210px;
+      max-width: 100%;
+    }
+
+    .slider-value {
+      min-width: 38px;
+      text-align: right;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+
+    /* Toggle Switch (iPadOS style) */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 99px;
+      background: #d1d1d6;
+      cursor: pointer;
+      transition: background-color 180ms ease;
+    }
+
+    .switch-track::before {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+      transition: transform 200ms var(--ease-out);
+    }
+
+    .switch input:checked + .switch-track {
+      background: var(--accent);
+    }
+
+    .switch input:checked + .switch-track::before {
+      transform: translateX(20px);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: #ffffff;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
+    }
+
+    .btn:hover {
+      background: #f5f5f7;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: #0066cc;
+      border-color: #0066cc;
+    }
+
+    .btn-danger {
+      color: var(--danger);
+      border-color: rgba(217, 45, 32, 0.28);
+      background: #ffffff;
+    }
+
+    .btn-danger:hover {
+      background: var(--danger-soft);
+    }
+
+    .btn-danger-solid {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-danger-solid:hover {
+      background: #b92318;
+    }
+
+    .btn-sm {
+      height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    /* Links Manager inside Settings */
+    .add-link-form {
+      display: grid;
+      grid-template-columns: 1fr 180px auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .text-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: #ffffff;
+      color: var(--text-primary);
+      font-size: 13.5px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .text-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .link-form-feedback {
+      font-size: 12px;
+      color: var(--danger);
+      min-height: 16px;
+    }
+
+    .link-form-feedback.is-ok {
+      color: var(--success);
+    }
+
+    .links-list {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid rgba(0, 0, 0, 0.06);
+    }
+
+    .links-empty {
+      padding: 20px 16px;
+      text-align: center;
+      color: var(--text-tertiary);
+      font-size: 13px;
+    }
+
+    .link-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 16px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    }
+
+    .link-item:last-child {
+      border-bottom: 0;
+    }
+
+    .link-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 52px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .link-badge[data-type="slides"] {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .link-badge[data-type="doc"] {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .link-badge[data-type="sheet"] {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .link-badge[data-type="pdf"] {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .link-badge[data-type="drive"] {
+      background: #e0f2fe;
+      color: #075985;
+    }
+
+    .link-meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .link-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .link-url {
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .link-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .settings-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 20px;
+      background: rgba(255, 255, 255, 0.92);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .save-status {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .settings-footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ============================================================
+       RESPONSIVE BREAKPOINTS
+       ============================================================ */
+    @media (max-width: 1040px) {
+      .seg-btn .btn-label,
+      #btn-layer-toggle .btn-label,
+      #btn-save .btn-label,
+      #btn-clear .btn-label {
+        display: none;
+      }
+
+      .seg-btn {
+        padding: 0 9px;
+      }
+
+      .tb-select {
+        min-width: 112px;
+        max-width: 165px;
+      }
+    }
+
+    @media (max-width: 900px) {
+      #toolbar {
+        padding: 5px 6px;
+        gap: 4px;
+      }
+
+      .tb-group {
+        gap: 2px;
+      }
+
+      .tb-divider {
+        margin: 0 1px;
+        height: 20px;
+      }
+
+      .seg-btn {
+        height: 34px;
+        min-width: 34px;
+        padding: 0 7px;
+      }
+
+      .tb-btn {
+        height: 34px;
+        min-width: 34px;
+        padding: 0 6px;
+      }
+
+      .tb-btn.is-icon {
+        width: 34px;
+        padding: 0;
+      }
+
+      .layer-quick-actions .tb-btn.is-icon {
+        width: 32px;
+      }
+
+      .tb-select {
+        height: 34px;
+        min-width: 96px;
+        max-width: 120px;
+        padding: 0 22px 0 8px;
+        font-size: 12px;
+      }
+
+      .select-chevron {
+        right: 6px;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .add-link-form {
+        grid-template-columns: 1fr;
+      }
+
+      .setting-row {
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .slider-control {
+        width: 100%;
+      }
+
+      .settings-body {
+        padding: 14px 14px 20px;
+      }
+
+      .settings-header,
+      .settings-footer {
+        padding: 12px 14px;
+      }
+
+      .link-item {
+        flex-wrap: wrap;
+      }
+
+      .link-actions {
+        width: 100%;
+        justify-content: flex-end;
+      }
+    }
+  </style>
 </head>
+<body data-tool="pencil" data-layer-top="false" data-toolbar-pos="top">
+  <!-- Background visual preview layer (never affects exported canvas transparency) -->
+  <div id="app-backdrop" data-theme="white" aria-hidden="true"></div>
+  <div id="guide-overlay" data-guide="none" aria-hidden="true"></div>
 
-<body>
-	<main id="workspace" aria-label="Presentation whiteboard">
-		<div id="document-layers"></div>
-		<div id="empty-state"><strong></strong><span></span></div>
-		<canvas id="canvas-layer" aria-label="Apple Pencil drawing canvas"></canvas>
-		<div id="eraser-cursor" aria-hidden="true"></div>
-		<div id="red-pointer" aria-hidden="true"></div>
-	</main>
+  <!-- Quiet empty state hint (auto-hides once user writes or selects a document) -->
+  <div id="empty-hint" aria-hidden="false">
+    <div class="empty-hint-card">
+      <h1>InkLayer Ready</h1>
+      <p>Write with Apple Pencil anywhere on this transparent canvas. Fingers are ignored. Open Settings to add Google Slides, Docs, or PDF links.</p>
+    </div>
+  </div>
 
-	<nav id="toolbar" aria-label="Whiteboard tools">
-		<button id="pointer-button" class="tool-button" type="button" aria-label="Turn on red pointer"
-			title="Red pointer" aria-pressed="false">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<circle cx="12" cy="12" r="7" />
-				<circle cx="12" cy="12" r="2" />
-			</svg>
-		</button>
-		<button id="calibrate-button" class="tool-button" type="button" aria-label="Calibrate pen position"
-			title="Calibrate pen position">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M12 3v4m0 10v4M3 12h4m10 0h4" />
-				<circle cx="12" cy="12" r="5" />
-				<circle cx="12" cy="12" r="1" />
-			</svg>
-		</button>
-		<button id="smooth-button" class="tool-button" type="button" aria-label="Turn off stroke smoothing"
-			title="Stroke smoothing: on" aria-pressed="true">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M3 17c3-10 5 10 9 0s6-6 9-10" />
-			</svg>
-		</button>
-		<button id="mode-button" class="tool-button" type="button" aria-label="Switch to eraser" title="Pencil / eraser"
-			aria-pressed="false">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="m3 16 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-7 7H8l-5-5Z" />
-				<path d="m12 7 7 7M3 16h10" />
-			</svg>
-		</button>
-		<div class="divider" aria-hidden="true"></div>
-		<label class="size-control" title="Line weight">
-			<input id="size-slider" type="range" min="1" max="30" value="3" aria-label="Line weight">
-			<span id="size-value">3 px</span>
-		</label>
-		<label id="color-label" class="tool-button" title="Line color">
-			<input id="color-picker" type="color" value="#202923" aria-label="Line color">
-		</label>
-		<div class="divider" aria-hidden="true"></div>
-		<button id="clear-button" class="tool-button" type="button" aria-label="Clear canvas" title="Clear canvas">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" />
-			</svg>
-		</button>
-		<button id="save-button" class="tool-button" type="button" aria-label="Save canvas as image"
-			title="Save canvas as PNG">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" />
-			</svg>
-		</button>
-		<div class="divider" aria-hidden="true"></div>
-		<select id="document-select" aria-label="Select document" disabled>
-			<option value="">No documents</option>
-		</select>
-		<button id="layer-button" class="tool-button" type="button" aria-label="Show drawing above document"
-			title="Drawing above document" aria-pressed="true">
-			<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
-				<path d="M4 5h11v14H4zM9 9h11v10H9M7 8h5M12 12h5" />
-			</svg>
-		</button>
-		<button id="settings-button" class="tool-button" type="button" aria-label="Settings and links"
-			title="Settings and links">
-			<svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true">
-				<circle cx="12" cy="12" r="3" />
-				<path
-					d="m19.4 15 .1.1 1.2 1-1.2 2.1-1.5-.6a8 8 0 0 1-1.5.9l-.2 1.6h-2.5l-.3-1.6a8 8 0 0 1-1.5-.9l-1.5.6-1.2-2.1 1.2-1a7 7 0 0 1 0-1.8l-1.2-1 1.2-2.1 1.5.6a8 8 0 0 1 1.5-.9l.3-1.6h2.5l.2 1.6a8 8 0 0 1 1.5.9l1.5-.6 1.2 2.1-1.2 1a7 7 0 0 1-.1 1.8Z"
-					transform="translate(-1 -1)" />
-			</svg>
-		</button>
-	</nav>
+  <!-- Dynamic HTML layers for selected links (Google Slides, Docs, PDF, Web) -->
+  <div id="layers-container" aria-label="Document layers"></div>
 
-	<div id="system-controls" aria-label="Display controls">
-		<button id="fullscreen-button" class="system-button" type="button" aria-label="Enter fullscreen"
-			title="Fullscreen">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4" />
-			</svg>
-		</button>
-		<button id="toolbar-button" class="system-button" type="button" aria-label="Hide toolbar" title="Hide toolbar"
-			aria-pressed="false">
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M4 6h16M4 12h16M4 18h16" />
-			</svg>
-		</button>
-	</div>
+  <!-- Primary transparent drawing canvas + 120Hz live ink overlay -->
+  <canvas id="draw-canvas" aria-label="Transparent Apple Pencil drawing canvas"></canvas>
+  <canvas id="live-canvas" aria-hidden="true"></canvas>
+  <div id="eraser-cursor" aria-hidden="true"></div>
 
-	<div id="settings-backdrop" hidden>
-		<section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-			<header class="settings-heading">
-				<div>
-					<h1 id="settings-title">Settings &amp; documents</h1>
-					<p>Your links and drawing preferences are saved on this device.</p>
-				</div>
-				<button id="close-settings" class="close-button" type="button" aria-label="Close settings">×</button>
-			</header>
-			<form id="link-form">
-				<label class="field-label" for="link-name">Add a document</label>
-				<div class="link-entry">
-					<input id="link-name" type="text" maxlength="80" placeholder="Name (optional)" autocomplete="off">
-					<input id="link-url" type="url" placeholder="https://..." autocomplete="url" required>
-					<button class="primary" type="submit">Add link</button>
-				</div>
-			</form>
-			<div class="section-label"><span>Saved documents</span><span id="link-count">0</span></div>
-			<div id="link-list" aria-live="polite"></div>
-			<footer class="settings-footer"><span>Documents open inside this workspace when the site allows
-					embedding.</span><span>Preferences stored locally</span></footer>
-		</section>
-	</div>
-	<div id="calibration-overlay" role="dialog" aria-modal="true" aria-labelledby="calibration-title" hidden>
-		<div class="calibration-instructions">
-			<strong id="calibration-title">Pen position calibration</strong>
-			<span id="calibration-progress">Touch the center of each target with your Pencil.</span>
-			<button id="cancel-calibration" type="button">Cancel</button>
-		</div>
-		<div id="calibration-target" aria-label="Calibration target"></div>
-	</div>
-	<div id="status" role="status" aria-live="polite"></div>
+  <!-- Floating Glass Toolbar -->
+  <div id="toolbar-wrap" data-position="top">
+    <nav id="toolbar" aria-label="Canvas annotation toolbar">
+      <!-- 3a) Pencil / Eraser / Pointer Toggle -->
+      <div class="segmented" role="group" aria-label="Drawing tool">
+        <button id="tool-pencil" class="seg-btn" type="button" aria-pressed="true" title="Pencil (P)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+            <path d="m15 5 4 4"/>
+          </svg>
+          <span class="btn-label">Pencil</span>
+        </button>
+        <button id="tool-eraser" class="seg-btn" type="button" aria-pressed="false" title="Eraser (E)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/>
+            <path d="M22 21H7"/>
+            <path d="m5 11 9 9"/>
+          </svg>
+          <span class="btn-label">Eraser</span>
+        </button>
+        <button id="tool-pointer" class="seg-btn" type="button" aria-pressed="false" title="Pointer / Interact with layer below (V)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m4 4 7.07 16.97 2.51-7.39 7.39-2.51L4 4z"/>
+            <path d="m13 13 6 6"/>
+          </svg>
+          <span class="btn-label">Pointer</span>
+        </button>
+      </div>
 
-	<script>
-		(() => {
-			const STORAGE_KEY = 'slate-whiteboard-settings-v1';
-			const SMOOTHING_FACTOR = .35;
-			const defaults = { links: [], selectedId: '', canvasOnTop: true, eraser: false, redPointer: false, smoothing: true, size: 3, color: '#202923', toolbarHidden: false, penOffset: { x: 0, y: 0 } };
-			const elements = {
-				canvas: document.getElementById('canvas-layer'),
-				eraserCursor: document.getElementById('eraser-cursor'),
-				redPointer: document.getElementById('red-pointer'),
-				pointerButton: document.getElementById('pointer-button'),
-				smoothButton: document.getElementById('smooth-button'),
-				calibrateButton: document.getElementById('calibrate-button'),
-				calibrationOverlay: document.getElementById('calibration-overlay'),
-				calibrationProgress: document.getElementById('calibration-progress'),
-				calibrationTarget: document.getElementById('calibration-target'),
-				cancelCalibration: document.getElementById('cancel-calibration'),
-				workspace: document.getElementById('workspace'),
-				documentLayers: document.getElementById('document-layers'),
-				emptyState: document.getElementById('empty-state'),
-				toolbar: document.getElementById('toolbar'),
-				toolbarButton: document.getElementById('toolbar-button'),
-				fullscreenButton: document.getElementById('fullscreen-button'),
-				modeButton: document.getElementById('mode-button'),
-				sizeSlider: document.getElementById('size-slider'),
-				sizeValue: document.getElementById('size-value'),
-				colorPicker: document.getElementById('color-picker'),
-				clearButton: document.getElementById('clear-button'),
-				saveButton: document.getElementById('save-button'),
-				documentSelect: document.getElementById('document-select'),
-				layerButton: document.getElementById('layer-button'),
-				settingsButton: document.getElementById('settings-button'),
-				settingsBackdrop: document.getElementById('settings-backdrop'),
-				closeSettings: document.getElementById('close-settings'),
-				linkForm: document.getElementById('link-form'),
-				linkName: document.getElementById('link-name'),
-				linkUrl: document.getElementById('link-url'),
-				linkList: document.getElementById('link-list'),
-				linkCount: document.getElementById('link-count'),
-				status: document.getElementById('status')
-			};
-			const context = elements.canvas.getContext('2d');
-			let settings = loadSettings();
-			let drawing = false;
-			let lastPenPosition = null;
-			let lastStrokePoint = null;
-			let lastStrokeMidpoint = null;
-			let calibrationSamples = [];
-			let calibrationIndex = 0;
-			let statusTimer;
+      <div class="tb-divider" aria-hidden="true"></div>
 
-			function loadSettings() {
-				try {
-					const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-					const penOffset = saved.penOffset && Number.isFinite(saved.penOffset.x) && Number.isFinite(saved.penOffset.y)
-						? { x: saved.penOffset.x, y: saved.penOffset.y }
-						: { ...defaults.penOffset };
-					return { ...defaults, ...saved, penOffset, links: Array.isArray(saved.links) ? saved.links : [] };
-				} catch {
-					return { ...defaults };
-				}
-			}
+      <!-- 3b & 3c) Weight & Color -->
+      <div class="tb-group">
+        <button id="btn-weight" class="tb-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="popover-weight" title="Line weight">
+          <span class="weight-preview-wrap" aria-hidden="true">
+            <span id="weight-btn-dot" class="weight-dot"></span>
+          </span>
+          <span id="weight-btn-label" style="font-variant-numeric: tabular-nums;">3.5</span>
+        </button>
 
-			function persist() {
-				try {
-					localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-					return true;
-				} catch {
-					showStatus('Could not save preferences in this browser.');
-					return false;
-				}
-			}
+        <button id="btn-color" class="tb-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="popover-color" title="Line color & opacity">
+          <span id="color-btn-swatch" class="color-ring" style="background-color: #111827;" aria-hidden="true"></span>
+        </button>
+      </div>
 
-			function showStatus(message) {
-				elements.status.textContent = message;
-				elements.status.classList.add('visible');
-				clearTimeout(statusTimer);
-				statusTimer = setTimeout(() => elements.status.classList.remove('visible'), 2400);
-			}
+      <div class="tb-divider" aria-hidden="true"></div>
 
-			function embedUrl(rawUrl) {
-				const url = new URL(rawUrl);
-				if (url.hostname === 'docs.google.com' && url.pathname.includes('/presentation/d/')) {
-					if (/\/(edit|preview|present)\/?$/.test(url.pathname)) {
-						url.pathname = url.pathname.replace(/\/(edit|preview|present)\/?$/, '/embed');
-					} else if (!url.pathname.endsWith('/embed')) {
-						url.pathname = url.pathname.replace(/\/$/, '') + '/embed';
-					}
-				}
-				return url.href;
-			}
+      <!-- Undo / Redo + 3d) Clear Canvas + 3e) Save as Image -->
+      <div class="tb-group">
+        <button id="btn-undo" class="tb-btn is-icon" type="button" title="Undo (Cmd/Ctrl+Z)" aria-label="Undo" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14 4 9l5-5"/>
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
+          </svg>
+        </button>
+        <button id="btn-redo" class="tb-btn is-icon" type="button" title="Redo (Cmd/Ctrl+Shift+Z)" aria-label="Redo" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 14 5-5-5-5"/>
+            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>
+          </svg>
+        </button>
+        <button id="btn-clear" class="tb-btn is-danger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="popover-clear" title="Erase entire canvas page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"/>
+            <path d="M8 6V4h8v2"/>
+            <path d="M19 6l-1 14H6L5 6"/>
+            <path d="M10 11v6"/>
+            <path d="M14 11v6"/>
+          </svg>
+          <span class="btn-label">Clear</span>
+        </button>
+        <button id="btn-save" class="tb-btn" type="button" title="Save canvas page as PNG image">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span class="btn-label">Save</span>
+        </button>
+      </div>
 
-			function renderLinks() {
-				elements.linkList.replaceChildren();
-				elements.documentLayers.replaceChildren();
-				elements.documentSelect.replaceChildren();
-				elements.linkCount.textContent = String(settings.links.length);
+      <div class="tb-divider" aria-hidden="true"></div>
 
-				if (!settings.links.length) {
-					elements.linkList.innerHTML = '<div class="empty-links">No saved documents yet.</div>';
-					elements.documentSelect.add(new Option('No documents', ''));
-					elements.documentSelect.disabled = true;
-					elements.emptyState.hidden = false;
-					settings.selectedId = '';
-					return;
-				}
+      <!-- 3f) Stored Links Dropdown + Quick Layer Actions -->
+      <div class="tb-group">
+        <div class="select-wrap">
+          <label for="link-select" class="sr-only">Select stored document link</label>
+          <select id="link-select" class="tb-select" title="Choose a saved document layer">
+            <option value="">No layer (Transparent)</option>
+          </select>
+          <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </div>
+        <div id="layer-quick-actions" class="layer-quick-actions">
+          <button id="btn-layer-reload" class="tb-btn is-icon" type="button" title="Reload active layer" aria-label="Reload active layer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
+              <path d="M21 3v5h-5"/>
+              <path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
+              <path d="M3 21v-5h5"/>
+            </svg>
+          </button>
+          <button id="btn-layer-external" class="tb-btn is-icon" type="button" title="Open link in new tab" aria-label="Open link in new tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+              <polyline points="15 3 21 3 21 9"/>
+              <line x1="10" y1="14" x2="21" y2="3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
 
-				elements.documentSelect.disabled = false;
-				elements.documentSelect.add(new Option('Select a document', ''));
-				for (const link of settings.links) {
-					const option = new Option(link.name || new URL(link.url).hostname, link.id);
-					elements.documentSelect.add(option);
+      <!-- 3g) Toggle Canvas Top / Layer Top -->
+      <button id="btn-layer-toggle" class="tb-btn is-canvas-top" type="button" aria-pressed="false" title="Switch which layer is on top (L)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+          <polyline points="2 12 12 17 22 12"/>
+          <polyline points="2 17 12 22 22 17"/>
+        </svg>
+        <span id="layer-toggle-label" class="btn-label">Canvas Top</span>
+      </button>
 
-					const row = document.createElement('div');
-					row.className = 'link-row';
-					const details = document.createElement('div');
-					details.className = 'link-details';
-					const name = document.createElement('span');
-					name.className = 'link-name';
-					name.textContent = link.name || new URL(link.url).hostname;
-					const address = document.createElement('span');
-					address.className = 'link-url';
-					address.textContent = link.url;
-					const open = document.createElement('a');
-					open.className = 'open-link';
-					open.href = link.url;
-					open.target = '_blank';
-					open.rel = 'noopener noreferrer';
-					open.textContent = 'Open ↗';
-					const remove = document.createElement('button');
-					remove.className = 'remove-link';
-					remove.type = 'button';
-					remove.setAttribute('aria-label', `Remove ${name.textContent}`);
-					remove.title = 'Remove link';
-					remove.textContent = '×';
-					remove.addEventListener('click', () => removeLink(link.id));
-					details.append(name, address);
-					row.append(details, open, remove);
-					elements.linkList.append(row);
+      <div class="tb-divider" aria-hidden="true"></div>
 
-					const layer = document.createElement('section');
-					layer.className = 'document-layer';
-					layer.dataset.documentId = link.id;
-					const frame = document.createElement('iframe');
-					frame.src = embedUrl(link.url);
-					frame.title = link.name || `Document from ${new URL(link.url).hostname}`;
-					frame.loading = 'lazy';
-					frame.referrerPolicy = 'strict-origin-when-cross-origin';
-					layer.append(frame);
-					elements.documentLayers.append(layer);
-				}
+      <!-- Settings, Dock Top/Bottom, Hide Toolbar -->
+      <div class="tb-group">
+        <button id="btn-settings" class="tb-btn is-icon" type="button" title="Settings &amp; Links (,)" aria-label="Open Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+          </svg>
+        </button>
 
-				if (!settings.links.some(link => link.id === settings.selectedId)) settings.selectedId = '';
-				elements.documentSelect.value = settings.selectedId;
-				updateActiveLayer();
-			}
+        <button id="btn-dock-toggle" class="tb-btn is-icon" type="button" title="Move toolbar to bottom" aria-label="Move toolbar to top or bottom">
+          <svg id="dock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3"/>
+            <line x1="7" y1="17" x2="17" y2="17"/>
+          </svg>
+        </button>
 
-			function updateActiveLayer() {
-				document.querySelectorAll('.document-layer').forEach(layer => {
-					layer.classList.toggle('active', layer.dataset.documentId === settings.selectedId);
-				});
-				elements.emptyState.hidden = Boolean(settings.selectedId);
-			}
+        <button id="btn-hide-toolbar" class="tb-btn is-icon" type="button" title="Hide toolbar (H)" aria-label="Hide toolbar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+            <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+            <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+            <line x1="2" y1="2" x2="22" y2="22"/>
+          </svg>
+        </button>
+      </div>
+    </nav>
+  </div>
 
-			function removeLink(id) {
-				settings.links = settings.links.filter(link => link.id !== id);
-				if (settings.selectedId === id) settings.selectedId = '';
-				persist();
-				renderLinks();
-			}
+  <!-- Restore Toolbar Floating Pill -->
+  <button id="toolbar-show-tab" data-position="top" type="button" aria-label="Show toolbar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+      <circle cx="12" cy="12" r="3"/>
+    </svg>
+    <span>Show Toolbar</span>
+  </button>
 
-			function setCanvasOrder() {
-				elements.canvas.classList.toggle('document-on-top', !settings.canvasOnTop);
-				if (!settings.canvasOnTop) elements.eraserCursor.classList.remove('visible');
-				else if (settings.eraser && lastPenPosition) renderEraserCursor(lastPenPosition);
-				elements.layerButton.setAttribute('aria-pressed', String(settings.canvasOnTop));
-				elements.layerButton.title = settings.canvasOnTop ? 'Drawing above document' : 'Document above drawing';
-				elements.layerButton.setAttribute('aria-label', settings.canvasOnTop ? 'Show drawing above document' : 'Show document above drawing');
-			}
+  <!-- Popover: Line Weight / Eraser Size -->
+  <div id="popover-weight" class="popover" role="dialog" aria-label="Line weight options">
+    <div class="popover-title">
+      <span id="weight-popover-heading">Line Weight</span>
+      <span id="weight-popover-value" class="popover-value">3.5 px</span>
+    </div>
+    <div class="stroke-preview-box">
+      <svg id="stroke-preview-svg" width="210" height="44" viewBox="0 0 210 44" aria-hidden="true">
+        <path id="stroke-preview-path" d="M 14 27 Q 65 7 105 22 T 196 18" fill="none" stroke="#111827" stroke-width="3.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div id="weight-presets" class="weight-presets"></div>
+    <div class="range-row">
+      <input id="weight-slider" type="range" min="1" max="28" step="0.5" value="3.5" aria-label="Line weight slider">
+    </div>
+  </div>
 
-			function setRedPointer(enabled) {
-				settings.redPointer = enabled;
-				elements.workspace.classList.toggle('red-pointer-active', enabled);
-				elements.pointerButton.setAttribute('aria-pressed', String(enabled));
-				elements.pointerButton.setAttribute('aria-label', enabled ? 'Turn off red pointer' : 'Turn on red pointer');
-				elements.pointerButton.title = enabled ? 'Turn off red pointer' : 'Red pointer';
-				if (enabled) elements.eraserCursor.classList.remove('visible');
-				else elements.redPointer.classList.remove('visible');
-			}
+  <!-- Popover: Line Color & Opacity -->
+  <div id="popover-color" class="popover" role="dialog" aria-label="Line color options">
+    <div class="popover-title">
+      <span>Ink Color</span>
+      <span id="color-hex-label" class="popover-value">#111827</span>
+    </div>
+    <div id="swatch-grid" class="swatch-grid"></div>
+    <div class="custom-color-row">
+      <label for="custom-color-input">Custom color</label>
+      <input id="custom-color-input" type="color" value="#111827">
+    </div>
+    <div class="popover-title" style="margin-bottom: 6px;">
+      <span>Opacity (Highlighter)</span>
+      <span id="opacity-value-label" class="popover-value">100%</span>
+    </div>
+    <div class="range-row">
+      <input id="opacity-slider" type="range" min="15" max="100" step="5" value="100" aria-label="Stroke opacity">
+    </div>
+  </div>
 
-			function setSmoothing(enabled) {
-				settings.smoothing = enabled;
-				elements.smoothButton.setAttribute('aria-pressed', String(enabled));
-				elements.smoothButton.setAttribute('aria-label', enabled ? 'Turn off stroke smoothing' : 'Turn on stroke smoothing');
-				elements.smoothButton.title = `Stroke smoothing: ${enabled ? 'on' : 'off'}`;
-			}
+  <!-- Popover: Confirm Erase Canvas Page -->
+  <div id="popover-clear" class="popover" role="dialog" aria-label="Clear canvas confirmation">
+    <div class="popover-title" style="margin-bottom: 6px;">
+      <span>Erase Canvas Page?</span>
+    </div>
+    <p style="margin: 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4;">
+      This clears all ink on the current canvas. You can tap Undo right after if you change your mind.
+    </p>
+    <div class="clear-actions">
+      <button id="btn-clear-cancel" class="btn btn-sm" style="flex: 1;" type="button">Cancel</button>
+      <button id="btn-clear-confirm" class="btn btn-sm btn-danger-solid" style="flex: 1;" type="button">Clear Page</button>
+    </div>
+  </div>
 
-			function setMode() {
-				elements.modeButton.setAttribute('aria-pressed', String(settings.eraser));
-				elements.modeButton.setAttribute('aria-label', settings.eraser ? 'Switch to pencil' : 'Switch to eraser');
-				elements.modeButton.title = settings.eraser ? 'Eraser selected' : 'Pencil selected';
-				if (!settings.eraser) elements.eraserCursor.classList.remove('visible');
-				else if (lastPenPosition) renderEraserCursor(lastPenPosition);
-				elements.modeButton.innerHTML = settings.eraser
-					? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 16 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-7 7H8l-5-5Z"/><path d="m12 7 7 7M3 16h10M14 20h7"/></svg>'
-					: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 10-10a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L10 22H7l-3-3a2 2 0 0 1 0-3Z"/><path d="m13 7 6 6M4 16h10"/></svg>';
-			}
+  <!-- Toast notifications -->
+  <div id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-			function setToolbarHidden(hidden) {
-				settings.toolbarHidden = hidden;
-				elements.toolbar.classList.toggle('is-hidden', hidden);
-				elements.toolbarButton.setAttribute('aria-pressed', String(hidden));
-				elements.toolbarButton.setAttribute('aria-label', hidden ? 'Show toolbar' : 'Hide toolbar');
-				elements.toolbarButton.title = hidden ? 'Show toolbar' : 'Hide toolbar';
-			}
+  <!-- Settings Modal Sheet -->
+  <div id="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div id="settings-dialog">
+      <div class="settings-header">
+        <div>
+          <h2 id="settings-title">Settings</h2>
+          <p class="settings-subtitle">Saved locally on this device and loaded automatically</p>
+        </div>
+        <button id="btn-settings-close" class="btn btn-sm" type="button">Done</button>
+      </div>
 
-			function resizeCanvas() {
-				const ratio = Math.max(1, window.devicePixelRatio || 1);
-				const previous = document.createElement('canvas');
-				previous.width = elements.canvas.width;
-				previous.height = elements.canvas.height;
-				if (previous.width && previous.height) previous.getContext('2d').drawImage(elements.canvas, 0, 0);
-				elements.canvas.width = Math.round(window.innerWidth * ratio);
-				elements.canvas.height = Math.round(window.innerHeight * ratio);
-				context.setTransform(ratio, 0, 0, ratio, 0, 0);
-				context.lineCap = 'round';
-				context.lineJoin = 'round';
-				if (previous.width && previous.height) {
-					context.drawImage(previous, 0, 0, previous.width / ratio, previous.height / ratio);
-				}
-			}
+      <div class="settings-body">
+        <!-- Stored Links Section -->
+        <section class="settings-section" aria-labelledby="sec-links-label">
+          <div id="sec-links-label" class="section-label">Stored Document Links</div>
+          <div class="settings-card">
+            <div class="setting-row is-column">
+              <div>
+                <div class="setting-title">Add Google Slides, Doc, Sheet, PDF, or Web Link</div>
+                <div class="setting-desc">Google Docs, Slides, Sheets, and Drive URLs are automatically converted to clean embed views. Use “Anyone with the link can view” for best results.</div>
+              </div>
+              <form id="add-link-form" class="add-link-form" novalidate>
+                <input id="link-url-input" class="text-input" type="url" placeholder="https://docs.google.com/presentation/d/..." autocomplete="off" inputmode="url" aria-label="Document URL">
+                <input id="link-title-input" class="text-input" type="text" placeholder="Label (optional)" autocomplete="off" aria-label="Optional link label">
+                <button id="btn-add-link" class="btn btn-primary" type="submit">Add Link</button>
+              </form>
+              <div id="link-form-feedback" class="link-form-feedback" aria-live="polite"></div>
+            </div>
+            <div id="links-list" class="links-list"></div>
+          </div>
+        </section>
 
-			function pointFrom(event) {
-				const bounds = elements.canvas.getBoundingClientRect();
-				return {
-					x: event.clientX + settings.penOffset.x - bounds.left,
-					y: event.clientY + settings.penOffset.y - bounds.top
-				};
-			}
+        <!-- Apple Pencil & Input Filtering Section -->
+        <section class="settings-section" aria-labelledby="sec-input-label">
+          <div id="sec-input-label" class="section-label">Apple Pencil &amp; Touch Rejection</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Allowed Writing Input</div>
+                <div class="setting-desc">Fingers and palms (touch) are always blocked from drawing on the canvas.</div>
+              </div>
+              <div class="setting-control">
+                <select id="set-input-mode" aria-label="Allowed writing input">
+                  <option value="pen-only">Apple Pencil Only (blocks fingers &amp; mouse)</option>
+                  <option value="pen-and-mouse">Apple Pencil &amp; Mouse (blocks fingers)</option>
+                </select>
+              </div>
+            </div>
 
-			function calibratedClientPoint(event) {
-				return { clientX: event.clientX + settings.penOffset.x, clientY: event.clientY + settings.penOffset.y };
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Show Finger/Palm Rejection Hint</div>
+                <div class="setting-desc">Briefly confirm when a finger touch is safely ignored while drawing.</div>
+              </div>
+              <div class="setting-control">
+                <label class="switch">
+                  <input id="set-palm-hint" type="checkbox">
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
 
-			const calibrationTargets = [
-				{ x: 0.2, y: 0.2 },
-				{ x: 0.8, y: 0.2 },
-				{ x: 0.5, y: 0.5 },
-				{ x: 0.2, y: 0.8 },
-				{ x: 0.8, y: 0.8 }
-			];
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Eraser Behavior</div>
+                <div class="setting-desc">Pixel eraser cuts smoothly through ink; Stroke eraser deletes entire letters or lines on touch.</div>
+              </div>
+              <div class="setting-control">
+                <select id="set-eraser-mode" aria-label="Eraser behavior">
+                  <option value="pixel">Pixel Eraser (Smooth)</option>
+                  <option value="stroke">Whole-Stroke Eraser</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
 
-			function positionCalibrationTarget() {
-				const target = calibrationTargets[calibrationIndex];
-				elements.calibrationTarget.style.left = `${target.x * 100}%`;
-				elements.calibrationTarget.style.top = `${target.y * 100}%`;
-				elements.calibrationProgress.textContent = `Touch target ${calibrationIndex + 1} of ${calibrationTargets.length} with your Pencil.`;
-			}
+        <!-- Handwriting Optimization Section -->
+        <section class="settings-section" aria-labelledby="sec-hw-label">
+          <div id="sec-hw-label" class="section-label">Handwriting Assistance</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Curve Smoothing</div>
+                <div class="setting-desc">Gently rounds shaky corners and cleans up uneven strokes after lifting the pencil.</div>
+              </div>
+              <div class="slider-control">
+                <input id="set-smoothing" type="range" min="0" max="100" step="5" aria-label="Curve smoothing strength">
+                <span id="set-smoothing-val" class="slider-value">70%</span>
+              </div>
+            </div>
 
-			function startCalibration() {
-				calibrationSamples = [];
-				calibrationIndex = 0;
-				drawing = false;
-				elements.calibrationOverlay.hidden = false;
-				positionCalibrationTarget();
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Live Stabilization (StreamLine)</div>
+                <div class="setting-desc">Pull-string damping while writing to reduce hand tremor and improve legibility.</div>
+              </div>
+              <div class="slider-control">
+                <input id="set-stabilization" type="range" min="0" max="90" step="5" aria-label="Live stabilization strength">
+                <span id="set-stabilization-val" class="slider-value">55%</span>
+              </div>
+            </div>
 
-			function cancelCalibration() {
-				elements.calibrationOverlay.hidden = true;
-				calibrationSamples = [];
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Steady Pressure Sensitivity</div>
+                <div class="setting-desc">Uses Apple Pencil pressure with a thickened minimum floor so letters never look wispy. Turn off for completely uniform lines.</div>
+              </div>
+              <div class="setting-control">
+                <label class="switch">
+                  <input id="set-pressure" type="checkbox">
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
 
-			function completeCalibration() {
-				settings.penOffset = {
-					x: calibrationSamples.reduce((total, sample) => total + sample.x, 0) / calibrationSamples.length,
-					y: calibrationSamples.reduce((total, sample) => total + sample.y, 0) / calibrationSamples.length
-				};
-				const saved = persist();
-				cancelCalibration();
-				if (lastPenPosition) renderEraserCursor(lastPenPosition);
-				if (saved) showStatus('Pen position calibrated.');
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Hold to Straighten Lines</div>
+                <div class="setting-desc">Pause briefly at the end of a rough straight stroke to snap it ruler-straight.</div>
+              </div>
+              <div class="setting-control">
+                <label class="switch">
+                  <input id="set-line-snap" type="checkbox">
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
 
-			elements.calibrationTarget.addEventListener('pointerdown', event => {
-				if (elements.calibrationOverlay.hidden || event.pointerType !== 'pen') return;
-				event.preventDefault();
-				const bounds = elements.calibrationTarget.getBoundingClientRect();
-				calibrationSamples.push({
-					x: bounds.left + bounds.width / 2 - event.clientX,
-					y: bounds.top + bounds.height / 2 - event.clientY
-				});
-				calibrationIndex += 1;
-				if (calibrationIndex === calibrationTargets.length) completeCalibration();
-				else positionCalibrationTarget();
-			});
-			elements.calibrateButton.addEventListener('click', startCalibration);
-			elements.cancelCalibration.addEventListener('click', cancelCalibration);
+        <!-- Default Startup & Appearance Section -->
+        <section class="settings-section" aria-labelledby="sec-defaults-label">
+          <div id="sec-defaults-label" class="section-label">Default Settings &amp; Display</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Default Tool on Open</div>
+                <div class="setting-desc">Tool selected automatically when you launch InkLayer.</div>
+              </div>
+              <div class="setting-control">
+                <select id="set-default-tool" aria-label="Default tool">
+                  <option value="pencil">Pencil</option>
+                  <option value="eraser">Eraser</option>
+                  <option value="pointer">Pointer</option>
+                </select>
+              </div>
+            </div>
 
-			function eraserPressureScale(pressure) {
-				return Math.max(1, pressure * 20);
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Default Toolbar Position</div>
+                <div class="setting-desc">You can also flip this anytime from the toolbar.</div>
+              </div>
+              <div class="setting-control">
+                <select id="set-toolbar-pos" aria-label="Default toolbar position">
+                  <option value="top">Top</option>
+                  <option value="bottom">Bottom</option>
+                </select>
+              </div>
+            </div>
 
-			function renderEraserCursor(position) {
-				if (!settings.eraser || !settings.canvasOnTop || settings.redPointer) return;
-				const diameter = settings.size * eraserPressureScale(position.pressure);
-				elements.eraserCursor.style.width = `${diameter}px`;
-				elements.eraserCursor.style.height = `${diameter}px`;
-				elements.eraserCursor.style.left = `${position.clientX}px`;
-				elements.eraserCursor.style.top = `${position.clientY}px`;
-				elements.eraserCursor.classList.add('visible');
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Default Layer Order</div>
+                <div class="setting-desc">Which layer starts on top when a document link is selected.</div>
+              </div>
+              <div class="setting-control">
+                <select id="set-layer-order" aria-label="Default layer order">
+                  <option value="canvas">Canvas on Top</option>
+                  <option value="layer">Document Layer on Top</option>
+                </select>
+              </div>
+            </div>
 
-			function updateEraserCursor(event) {
-				if (event.pointerType !== 'pen') return;
-				lastPenPosition = { ...calibratedClientPoint(event), pressure: event.pressure || 0 };
-				renderEraserCursor(lastPenPosition);
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Default Writing Guides</div>
+                <div class="setting-desc">Subtle background guides for neat handwriting (not exported into saved images).</div>
+              </div>
+              <div class="setting-control">
+                <select id="set-guide-style" aria-label="Writing guide overlay">
+                  <option value="none">None (Pure Transparent)</option>
+                  <option value="ruled">Ruled Lines</option>
+                  <option value="grid">Square Grid</option>
+                  <option value="dots">Dot Grid</option>
+                </select>
+              </div>
+            </div>
 
-			function drawSmoothedPoint(point) {
-				const previous = lastStrokePoint;
-				const filtered = {
-					x: previous.x + (point.x - previous.x) * SMOOTHING_FACTOR,
-					y: previous.y + (point.y - previous.y) * SMOOTHING_FACTOR
-				};
-				const midpoint = {
-					x: (previous.x + filtered.x) / 2,
-					y: (previous.y + filtered.y) / 2
-				};
-				context.beginPath();
-				context.moveTo(lastStrokeMidpoint.x, lastStrokeMidpoint.y);
-				context.quadraticCurveTo(previous.x, previous.y, midpoint.x, midpoint.y);
-				context.stroke();
-				lastStrokePoint = filtered;
-				lastStrokeMidpoint = midpoint;
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">Backdrop Preview (No Link Open)</div>
+                <div class="setting-desc">Visual backing behind the transparent canvas when no document layer is selected.</div>
+              </div>
+              <div class="setting-control">
+                <select id="set-backdrop-theme" aria-label="Backdrop preview theme">
+                  <option value="white">Clean White</option>
+                  <option value="checker">Transparency Checkerboard</option>
+                  <option value="paper">Warm Paper</option>
+                  <option value="dark">Dark Slate</option>
+                </select>
+              </div>
+            </div>
 
-			function stopDrawing(event) {
-				if (event.pointerType !== 'pen' || !drawing) return;
-				if (settings.smoothing && lastStrokePoint && lastStrokeMidpoint) {
-					const endpoint = event.type === 'pointerup' ? pointFrom(event) : lastStrokePoint;
-					context.beginPath();
-					context.moveTo(lastStrokeMidpoint.x, lastStrokeMidpoint.y);
-					context.quadraticCurveTo(lastStrokePoint.x, lastStrokePoint.y, endpoint.x, endpoint.y);
-					context.stroke();
-				}
-				drawing = false;
-				lastStrokePoint = null;
-				lastStrokeMidpoint = null;
-			}
+            <div class="setting-row">
+              <div class="setting-info">
+                <div class="setting-title">White Background on Export</div>
+                <div class="setting-desc">Off exports a true transparent PNG. Turn on to fill saved images with solid white.</div>
+              </div>
+              <div class="setting-control">
+                <label class="switch">
+                  <input id="set-export-white" type="checkbox">
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
 
-			elements.canvas.addEventListener('pointerdown', event => {
-				if (settings.redPointer || event.pointerType !== 'pen' || !settings.canvasOnTop) return;
-				event.preventDefault();
-				elements.canvas.setPointerCapture(event.pointerId);
-				updateEraserCursor(event);
-				const point = pointFrom(event);
-				drawing = true;
-				lastStrokePoint = settings.smoothing ? point : null;
-				lastStrokeMidpoint = settings.smoothing ? point : null;
-				context.beginPath();
-				context.moveTo(point.x, point.y);
-				context.globalCompositeOperation = settings.eraser ? 'destination-out' : 'source-over';
-				context.strokeStyle = settings.color;
-				context.lineWidth = settings.size * (settings.eraser ? eraserPressureScale(event.pressure) : (event.pressure > 0 ? Math.max(.35, event.pressure) : 1));
-				context.lineTo(point.x + .01, point.y + .01);
-				context.stroke();
-			});
+      <div class="settings-footer">
+        <div class="save-status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="save-status-text">All settings stored locally</span>
+        </div>
+        <div class="settings-footer-actions">
+          <button id="btn-reset-defaults" class="btn btn-danger btn-sm" type="button">Reset Defaults</button>
+          <button id="btn-save-defaults" class="btn btn-primary btn-sm" type="button">Save Current as Defaults</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
-			elements.canvas.addEventListener('pointermove', event => {
-				updateEraserCursor(event);
-				if (settings.redPointer) {
-					drawing = false;
-					return;
-				}
-				if (!drawing || event.pointerType !== 'pen') return;
-				const events = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event];
-				for (const pointEvent of events) {
-					const point = pointFrom(pointEvent);
-					if (settings.eraser) context.lineWidth = settings.size * eraserPressureScale(pointEvent.pressure);
-					if (settings.smoothing) drawSmoothedPoint(point);
-					else {
-						context.lineTo(point.x, point.y);
-						context.stroke();
-						context.beginPath();
-						context.moveTo(point.x, point.y);
-					}
-				}
-			});
+  <script>
+    (() => {
+      'use strict';
 
-			elements.canvas.addEventListener('pointerup', stopDrawing);
-			elements.canvas.addEventListener('pointercancel', stopDrawing);
-			elements.canvas.addEventListener('pointerleave', () => {
-				lastPenPosition = null;
-				elements.eraserCursor.classList.remove('visible');
-			});
-			elements.workspace.addEventListener('pointermove', event => {
-				if (!settings.redPointer) return;
-				elements.redPointer.style.left = `${event.clientX}px`;
-				elements.redPointer.style.top = `${event.clientY}px`;
-				elements.redPointer.classList.add('visible');
-			});
-			elements.workspace.addEventListener('pointerleave', () => {
-				elements.redPointer.classList.remove('visible');
-			});
-			window.addEventListener('resize', resizeCanvas);
+      /* ============================================================
+         CONSTANTS & DEFAULT CONFIGURATION
+         ============================================================ */
+      const STORAGE_KEY = 'inklayer_settings_v1';
 
-			elements.pointerButton.addEventListener('click', () => {
-				setRedPointer(!settings.redPointer);
-				persist();
-			});
-			elements.smoothButton.addEventListener('click', () => {
-				setSmoothing(!settings.smoothing);
-				persist();
-			});
-			elements.modeButton.addEventListener('click', () => {
-				settings.eraser = !settings.eraser;
-				setMode();
-				persist();
-			});
-			elements.sizeSlider.addEventListener('input', () => {
-				settings.size = Number(elements.sizeSlider.value);
-				elements.sizeValue.textContent = `${settings.size} px`;
-				if (lastPenPosition) renderEraserCursor(lastPenPosition);
-				persist();
-			});
-			elements.colorPicker.addEventListener('input', () => {
-				settings.color = elements.colorPicker.value;
-				persist();
-			});
-			elements.clearButton.addEventListener('click', () => {
-				context.clearRect(0, 0, elements.canvas.width, elements.canvas.height);
-				showStatus('Canvas cleared');
-			});
-			elements.saveButton.addEventListener('click', () => {
-				const link = document.createElement('a');
-				link.download = `whiteboard-${new Date().toISOString().slice(0, 10)}.png`;
-				link.href = elements.canvas.toDataURL('image/png');
-				link.click();
-			});
-			elements.documentSelect.addEventListener('change', () => {
-				settings.selectedId = elements.documentSelect.value;
-				updateActiveLayer();
-				persist();
-			});
-			elements.layerButton.addEventListener('click', () => {
-				settings.canvasOnTop = !settings.canvasOnTop;
-				context.clearRect(0, 0, elements.canvas.width, elements.canvas.height);
-				setCanvasOrder();
-				persist();
-			});
+      const DEFAULT_SETTINGS = {
+        defaultTool: 'pencil',
+        lineWeight: 3.5,
+        eraserSize: 24,
+        lineColor: '#111827',
+        lineOpacity: 1,
+        toolbarPosition: 'top',
+        layerOnTop: false,
+        inputMode: 'pen-and-mouse', // 'pen-only' | 'pen-and-mouse' (both strictly block touch fingers!)
+        eraserMode: 'pixel',        // 'pixel' | 'stroke'
+        smoothing: 70,              // 0..100
+        stabilization: 55,          // 0..90
+        pressureEnabled: true,
+        lineSnap: true,
+        showPalmHint: true,
+        guideStyle: 'none',         // 'none' | 'ruled' | 'grid' | 'dots'
+        backdropTheme: 'white',     // 'white' | 'checker' | 'paper' | 'dark'
+        exportWhiteBg: false,
+        links: []                   // Array of { id, title, url, embedUrl, type, addedAt }
+      };
 
-			function openSettings() {
-				elements.settingsBackdrop.hidden = false;
-				elements.linkName.focus();
-			}
-			function closeSettings() { elements.settingsBackdrop.hidden = true; }
-			elements.settingsButton.addEventListener('click', openSettings);
-			elements.closeSettings.addEventListener('click', closeSettings);
-			elements.settingsBackdrop.addEventListener('click', event => {
-				if (event.target === elements.settingsBackdrop) closeSettings();
-			});
-			document.addEventListener('keydown', event => {
-				if (event.key !== 'Escape') return;
-				if (!elements.calibrationOverlay.hidden) cancelCalibration();
-				else if (!elements.settingsBackdrop.hidden) closeSettings();
-			});
+      const PEN_WEIGHT_PRESETS = [1.5, 2.5, 3.5, 5, 8, 14];
+      const ERASER_WEIGHT_PRESETS = [10, 18, 24, 36, 52, 72];
 
-			elements.linkForm.addEventListener('submit', event => {
-				event.preventDefault();
-				let url;
-				try { url = new URL(elements.linkUrl.value.trim()); }
-				catch { showStatus('Enter a valid web address.'); return; }
-				if (!['http:', 'https:'].includes(url.protocol)) {
-					showStatus('Only http and https links can be added.');
-					return;
-				}
-				const link = {
-					id: (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-					name: elements.linkName.value.trim(),
-					url: url.href
-				};
-				settings.links.push(link);
-				settings.selectedId = link.id;
-				persist();
-				renderLinks();
-				elements.linkForm.reset();
-				elements.linkName.focus();
-				showStatus('Document added');
-			});
+      const COLOR_SWATCHES = [
+        '#111827', '#4b5563', '#0071e3', '#0284c7', '#059669', '#16a34a',
+        '#dc2626', '#ea580c', '#ca8a04', '#7c3aed', '#db2777', '#ffffff'
+      ];
 
-			elements.fullscreenButton.addEventListener('click', async () => {
-				try {
-					if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-					else await document.exitFullscreen();
-				} catch { showStatus('Fullscreen is not available in this browser.'); }
-			});
-			document.addEventListener('fullscreenchange', () => {
-				const active = Boolean(document.fullscreenElement);
-				elements.fullscreenButton.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
-				elements.fullscreenButton.title = active ? 'Exit fullscreen' : 'Fullscreen';
-			});
-			elements.toolbarButton.addEventListener('click', () => {
-				setToolbarHidden(!settings.toolbarHidden);
-				persist();
-			});
+      /* ============================================================
+         DOM REFERENCES
+         ============================================================ */
+      const dom = {
+        body: document.body,
+        backdrop: document.getElementById('app-backdrop'),
+        guideOverlay: document.getElementById('guide-overlay'),
+        emptyHint: document.getElementById('empty-hint'),
+        layersContainer: document.getElementById('layers-container'),
+        drawCanvas: document.getElementById('draw-canvas'),
+        liveCanvas: document.getElementById('live-canvas'),
+        eraserCursor: document.getElementById('eraser-cursor'),
+        toolbarWrap: document.getElementById('toolbar-wrap'),
+        toolbar: document.getElementById('toolbar'),
+        toolbarShowTab: document.getElementById('toolbar-show-tab'),
+        toastStack: document.getElementById('toast-stack'),
 
-			elements.sizeSlider.value = String(settings.size);
-			elements.sizeValue.textContent = `${settings.size} px`;
-			elements.colorPicker.value = settings.color;
-			setRedPointer(settings.redPointer);
-			setSmoothing(settings.smoothing);
-			setMode();
-			setCanvasOrder();
-			setToolbarHidden(settings.toolbarHidden);
-			resizeCanvas();
-			renderLinks();
-			persist();
-		})();
-	</script>
+        // Tool buttons
+        toolPencil: document.getElementById('tool-pencil'),
+        toolEraser: document.getElementById('tool-eraser'),
+        toolPointer: document.getElementById('tool-pointer'),
+
+        // Toolbar controls
+        btnWeight: document.getElementById('btn-weight'),
+        weightBtnDot: document.getElementById('weight-btn-dot'),
+        weightBtnLabel: document.getElementById('weight-btn-label'),
+        btnColor: document.getElementById('btn-color'),
+        colorBtnSwatch: document.getElementById('color-btn-swatch'),
+        btnUndo: document.getElementById('btn-undo'),
+        btnRedo: document.getElementById('btn-redo'),
+        btnClear: document.getElementById('btn-clear'),
+        btnSave: document.getElementById('btn-save'),
+        linkSelect: document.getElementById('link-select'),
+        layerQuickActions: document.getElementById('layer-quick-actions'),
+        btnLayerReload: document.getElementById('btn-layer-reload'),
+        btnLayerExternal: document.getElementById('btn-layer-external'),
+        btnLayerToggle: document.getElementById('btn-layer-toggle'),
+        layerToggleLabel: document.getElementById('layer-toggle-label'),
+        btnSettings: document.getElementById('btn-settings'),
+        btnDockToggle: document.getElementById('btn-dock-toggle'),
+        dockIcon: document.getElementById('dock-icon'),
+        btnHideToolbar: document.getElementById('btn-hide-toolbar'),
+
+        // Popovers
+        popoverWeight: document.getElementById('popover-weight'),
+        weightPopoverHeading: document.getElementById('weight-popover-heading'),
+        weightPopoverValue: document.getElementById('weight-popover-value'),
+        strokePreviewPath: document.getElementById('stroke-preview-path'),
+        weightPresets: document.getElementById('weight-presets'),
+        weightSlider: document.getElementById('weight-slider'),
+
+        popoverColor: document.getElementById('popover-color'),
+        colorHexLabel: document.getElementById('color-hex-label'),
+        swatchGrid: document.getElementById('swatch-grid'),
+        customColorInput: document.getElementById('custom-color-input'),
+        opacityValueLabel: document.getElementById('opacity-value-label'),
+        opacitySlider: document.getElementById('opacity-slider'),
+
+        popoverClear: document.getElementById('popover-clear'),
+        btnClearCancel: document.getElementById('btn-clear-cancel'),
+        btnClearConfirm: document.getElementById('btn-clear-confirm'),
+
+        // Settings modal
+        settingsOverlay: document.getElementById('settings-overlay'),
+        btnSettingsClose: document.getElementById('btn-settings-close'),
+        addLinkForm: document.getElementById('add-link-form'),
+        linkUrlInput: document.getElementById('link-url-input'),
+        linkTitleInput: document.getElementById('link-title-input'),
+        linkFormFeedback: document.getElementById('link-form-feedback'),
+        linksList: document.getElementById('links-list'),
+
+        setInputMode: document.getElementById('set-input-mode'),
+        setPalmHint: document.getElementById('set-palm-hint'),
+        setEraserMode: document.getElementById('set-eraser-mode'),
+        setSmoothing: document.getElementById('set-smoothing'),
+        setSmoothingVal: document.getElementById('set-smoothing-val'),
+        setStabilization: document.getElementById('set-stabilization'),
+        setStabilizationVal: document.getElementById('set-stabilization-val'),
+        setPressure: document.getElementById('set-pressure'),
+        setLineSnap: document.getElementById('set-line-snap'),
+        setDefaultTool: document.getElementById('set-default-tool'),
+        setToolbarPos: document.getElementById('set-toolbar-pos'),
+        setLayerOrder: document.getElementById('set-layer-order'),
+        setGuideStyle: document.getElementById('set-guide-style'),
+        setBackdropTheme: document.getElementById('set-backdrop-theme'),
+        setExportWhite: document.getElementById('set-export-white'),
+
+        saveStatusText: document.getElementById('save-status-text'),
+        btnResetDefaults: document.getElementById('btn-reset-defaults'),
+        btnSaveDefaults: document.getElementById('btn-save-defaults')
+      };
+
+      const drawCtx = dom.drawCanvas.getContext('2d');
+      const liveCtx = dom.liveCanvas.getContext('2d');
+
+      /* ============================================================
+         APPLICATION STATE
+         ============================================================ */
+      let settings = loadSettings();
+
+      const state = {
+        tool: settings.defaultTool,
+        lineWeight: settings.lineWeight,
+        eraserSize: settings.eraserSize,
+        lineColor: settings.lineColor,
+        lineOpacity: settings.lineOpacity,
+        toolbarPosition: settings.toolbarPosition,
+        toolbarHidden: false,
+        layerOnTop: settings.layerOnTop,
+        activeLinkId: '',
+        openPopover: null,          // 'weight' | 'color' | 'clear' | null
+        layerElements: new Map(),   // linkId -> div.doc-layer
+
+        // Vector ink storage for lossless resize/rotation, undo/redo, and true transparency
+        strokes: [],
+        undoStack: [],              // holds actions: { type: 'push', stroke } | { type: 'clear', strokes } | { type: 'replace', before, after }
+        redoStack: [],
+
+        // Active pointer stroke state
+        activePointerId: null,
+        activeStroke: null,
+        stabPoint: null,
+        snapTimer: null,
+        snapAnchor: null,
+        strokeSnapped: false,
+        eraseSnapshotBefore: null,
+        eraseDidChange: false,
+        rafPending: false,
+        lastPalmToastAt: 0,
+        dpr: 1,
+        width: 0,
+        height: 0
+      };
+
+      /* ============================================================
+         LOCAL STORAGE HELPERS
+         ============================================================ */
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...DEFAULT_SETTINGS, links: [] };
+          const parsed = JSON.parse(raw);
+          const merged = { ...DEFAULT_SETTINGS, ...parsed };
+          merged.links = Array.isArray(parsed.links)
+            ? parsed.links.map(normalizeStoredLinkItem).filter(Boolean)
+            : [];
+          // Sanitize numeric bounds
+          merged.lineWeight = clamp(Number(merged.lineWeight) || 3.5, 1, 28);
+          merged.eraserSize = clamp(Number(merged.eraserSize) || 24, 8, 80);
+          merged.lineOpacity = clamp(Number(merged.lineOpacity) || 1, 0.15, 1);
+          merged.smoothing = clamp(Number(merged.smoothing ?? 70), 0, 100);
+          merged.stabilization = clamp(Number(merged.stabilization ?? 55), 0, 90);
+          return merged;
+        } catch (err) {
+          console.warn('Could not load settings from localStorage:', err);
+          return { ...DEFAULT_SETTINGS, links: [] };
+        }
+      }
+
+      function persistSettings(message) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+          if (message) {
+            dom.saveStatusText.textContent = message;
+          } else {
+            dom.saveStatusText.textContent = 'All settings stored locally';
+          }
+        } catch (err) {
+          console.warn('Could not save settings to localStorage:', err);
+          dom.saveStatusText.textContent = 'Storage unavailable in this browser mode';
+        }
+      }
+
+      function normalizeStoredLinkItem(item) {
+        if (typeof item === 'string') {
+          return createLinkRecord(item, '');
+        }
+        if (!item || typeof item.url !== 'string') return null;
+        const parsed = parseAndClassifyUrl(item.url);
+        if (!parsed) return null;
+        return {
+          id: String(item.id || generateId()),
+          title: (item.title && String(item.title).trim()) || parsed.defaultTitle,
+          url: parsed.originalUrl,
+          embedUrl: parsed.embedUrl,
+          type: parsed.type,
+          addedAt: item.addedAt || Date.now()
+        };
+      }
+
+      /* ============================================================
+         URL PARSING & GOOGLE DOCS / SLIDES / PDF NORMALIZATION
+         ============================================================ */
+      function parseAndClassifyUrl(rawInput) {
+        let trimmed = String(rawInput || '').trim();
+        if (!trimmed) return null;
+        if (!/^https?:\/\//i.test(trimmed)) {
+          if (/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+/.test(trimmed)) {
+            trimmed = 'https://' + trimmed;
+          } else {
+            return null;
+          }
+        }
+
+        let u;
+        try {
+          u = new URL(trimmed);
+        } catch {
+          return null;
+        }
+
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+
+        const host = u.hostname.toLowerCase();
+        const path = u.pathname;
+        let type = 'web';
+        let embedUrl = u.href;
+        let defaultTitle = host.replace(/^www\./, '');
+
+        // Google Slides
+        const slidesMatch = host.includes('docs.google.com') && path.match(/\/presentation\/d\/([a-zA-Z0-9_-]+)/);
+        if (slidesMatch) {
+          type = 'slides';
+          defaultTitle = 'Google Slides';
+          const isAlreadyEmbed = /\/(embed|pubembed|preview)/.test(path);
+          embedUrl = isAlreadyEmbed
+            ? u.href
+            : `https://docs.google.com/presentation/d/${slidesMatch[1]}/embed?start=false&loop=false&delayms=60000`;
+        }
+        // Google Docs
+        else if (host.includes('docs.google.com') && path.match(/\/document\/d\/([a-zA-Z0-9_-]+)/)) {
+          const m = path.match(/\/document\/d\/([a-zA-Z0-9_-]+)/);
+          type = 'doc';
+          defaultTitle = 'Google Doc';
+          const isAlreadyPreview = /\/(preview|pub)/.test(path);
+          embedUrl = isAlreadyPreview
+            ? u.href
+            : `https://docs.google.com/document/d/${m[1]}/preview`;
+        }
+        // Google Sheets
+        else if (host.includes('docs.google.com') && path.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)) {
+          const m = path.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+          type = 'sheet';
+          defaultTitle = 'Google Sheet';
+          const isAlreadyEmbed = /\/(htmlembed|preview|pubhtml)/.test(path);
+          embedUrl = isAlreadyEmbed
+            ? u.href
+            : `https://docs.google.com/spreadsheets/d/${m[1]}/htmlembed`;
+        }
+        // Google Drive file links
+        else if (host.includes('drive.google.com')) {
+          const fileMatch = path.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+          const idParam = u.searchParams.get('id');
+          const fileId = fileMatch ? fileMatch[1] : idParam;
+          type = 'drive';
+          defaultTitle = 'Google Drive File';
+          if (fileId && !path.includes('/preview')) {
+            embedUrl = `https://drive.google.com/file/d/${fileId}/preview`;
+          }
+        }
+        // Direct PDF URLs
+        else if (/\.pdf($|\?|#)/i.test(path + u.search)) {
+          type = 'pdf';
+          const lastSeg = decodeURIComponent(path.split('/').pop() || 'Document.pdf');
+          defaultTitle = lastSeg.replace(/\.pdf$/i, '') || 'PDF Document';
+          embedUrl = u.hash ? u.href : `${u.href}#toolbar=1&view=FitH`;
+        } else {
+          const seg = path.split('/').filter(Boolean).pop();
+          if (seg && seg.length <= 28) {
+            defaultTitle = `${defaultTitle} — ${decodeURIComponent(seg)}`;
+          }
+        }
+
+        return {
+          originalUrl: u.href,
+          embedUrl,
+          type,
+          defaultTitle
+        };
+      }
+
+      function createLinkRecord(rawUrl, customTitle) {
+        const parsed = parseAndClassifyUrl(rawUrl);
+        if (!parsed) return null;
+        return {
+          id: generateId(),
+          title: (customTitle && customTitle.trim()) || parsed.defaultTitle,
+          url: parsed.originalUrl,
+          embedUrl: parsed.embedUrl,
+          type: parsed.type,
+          addedAt: Date.now()
+        };
+      }
+
+      function generateId() {
+        return 'lnk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      /* ============================================================
+         DYNAMIC HTML LAYER CREATION & SWITCHING
+         ============================================================ */
+      function ensureAndShowLayer(linkId) {
+        // Hide all existing layers first (using visibility/opacity preserves slide/scroll state!)
+        state.layerElements.forEach((el) => {
+          el.classList.remove('is-active');
+        });
+
+        state.activeLinkId = linkId || '';
+
+        if (!linkId) {
+          dom.layerQuickActions.classList.remove('is-visible');
+          updateEmptyHint();
+          return;
+        }
+
+        const linkObj = settings.links.find((l) => l.id === linkId);
+        if (!linkObj) {
+          state.activeLinkId = '';
+          dom.layerQuickActions.classList.remove('is-visible');
+          updateEmptyHint();
+          return;
+        }
+
+        // Lazily create HTML layer element when link is selected
+        let layerEl = state.layerElements.get(linkId);
+        if (!layerEl) {
+          layerEl = document.createElement('div');
+          layerEl.className = 'doc-layer';
+          layerEl.id = 'layer-' + linkId;
+          layerEl.dataset.linkId = linkId;
+
+          const loader = document.createElement('div');
+          loader.className = 'doc-layer-loading';
+          loader.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>Loading ${escapeHtml(linkObj.title)}…</span>`;
+
+          const iframe = document.createElement('iframe');
+          iframe.src = linkObj.embedUrl;
+          iframe.title = linkObj.title;
+          iframe.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write');
+          iframe.setAttribute('allowfullscreen', '');
+          iframe.setAttribute('referrerpolicy', 'no-referrer');
+          iframe.addEventListener('load', () => {
+            layerEl.classList.add('is-loaded');
+          });
+
+          layerEl.appendChild(iframe);
+          layerEl.appendChild(loader);
+          dom.layersContainer.appendChild(layerEl);
+          state.layerElements.set(linkId, layerEl);
+
+          // Safety fallback in case cross-origin embed delays load event
+          setTimeout(() => layerEl.classList.add('is-loaded'), 4500);
+        }
+
+        layerEl.classList.add('is-active');
+        dom.layerQuickActions.classList.add('is-visible');
+        updateEmptyHint();
+      }
+
+      function removeLayerElement(linkId) {
+        const el = state.layerElements.get(linkId);
+        if (el) {
+          el.remove();
+          state.layerElements.delete(linkId);
+        }
+        if (state.activeLinkId === linkId) {
+          state.activeLinkId = '';
+          dom.linkSelect.value = '';
+          dom.layerQuickActions.classList.remove('is-visible');
+          updateEmptyHint();
+        }
+      }
+
+      function reloadActiveLayer() {
+        if (!state.activeLinkId) return;
+        const linkObj = settings.links.find((l) => l.id === state.activeLinkId);
+        const layerEl = state.layerElements.get(state.activeLinkId);
+        if (!linkObj || !layerEl) return;
+        layerEl.classList.remove('is-loaded');
+        const iframe = layerEl.querySelector('iframe');
+        if (iframe) {
+          iframe.src = linkObj.embedUrl;
+        }
+        showToast('Reloading layer…');
+      }
+
+      /* ============================================================
+         CANVAS SIZING & HI-DPI MANAGEMENT
+         ============================================================ */
+      function resizeCanvases() {
+        const rect = dom.drawCanvas.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width || window.innerWidth));
+        const h = Math.max(1, Math.round(rect.height || window.innerHeight));
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+        state.width = w;
+        state.height = h;
+        state.dpr = dpr;
+
+        [dom.drawCanvas, dom.liveCanvas].forEach((c) => {
+          c.width = Math.round(w * dpr);
+          c.height = Math.round(h * dpr);
+          c.style.width = w + 'px';
+          c.style.height = h + 'px';
+        });
+
+        drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        liveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        redrawAllStrokes();
+      }
+
+      /* ============================================================
+         HANDWRITING OPTIMIZATION & SMOOTH INK RENDERING
+         ============================================================ */
+      function clamp(v, min, max) {
+        return Math.min(max, Math.max(min, v));
+      }
+
+      function getCanvasPoint(evt) {
+        const rect = dom.drawCanvas.getBoundingClientRect();
+        return {
+          x: evt.clientX - rect.left,
+          y: evt.clientY - rect.top,
+          p: (evt.pointerType === 'pen' && evt.pressure > 0) ? evt.pressure : 0.5,
+          t: evt.timeStamp || performance.now()
+        };
+      }
+
+      function isInputAllowed(pointerType) {
+        // Fingers/palms ('touch') are ALWAYS rejected from writing!
+        if (pointerType === 'touch') return false;
+        if (pointerType === 'pen') return true;
+        if (pointerType === 'mouse') {
+          return settings.inputMode === 'pen-and-mouse';
+        }
+        return false;
+      }
+
+      /**
+       * Smooths stroke points after pointerup using weighted moving average
+       * and optional Chaikin corner-cutting while pinning start and end points.
+       */
+      function smoothStrokePoints(points, smoothingPct) {
+        if (!points || points.length < 4 || smoothingPct <= 0) return points;
+
+        let pts = points.map((pt) => ({ ...pt }));
+
+        // Weighted Laplacian / Gaussian smoothing passes (preserves endpoints)
+        const passes = smoothingPct >= 80 ? 3 : smoothingPct >= 45 ? 2 : 1;
+        const blend = 0.25 + (smoothingPct / 100) * 0.45; // 0.25 .. 0.70
+
+        for (let pass = 0; pass < passes; pass++) {
+          const next = [pts[0]];
+          for (let i = 1; i < pts.length - 1; i++) {
+            const prev = pts[i - 1];
+            const curr = pts[i];
+            const nxt = pts[i + 1];
+            const avgX = prev.x * 0.25 + curr.x * 0.5 + nxt.x * 0.25;
+            const avgY = prev.y * 0.25 + curr.y * 0.5 + nxt.y * 0.25;
+            const avgP = prev.p * 0.25 + curr.p * 0.5 + nxt.p * 0.25;
+            next.push({
+              x: curr.x + (avgX - curr.x) * blend,
+              y: curr.y + (avgY - curr.y) * blend,
+              p: curr.p + (avgP - curr.p) * blend,
+              t: curr.t
+            });
+          }
+          next.push(pts[pts.length - 1]);
+          pts = next;
+        }
+
+        // Single Chaikin corner-cutting pass for velvety handwriting curves
+        if (smoothingPct >= 40 && pts.length >= 4 && pts.length <= 220) {
+          const chaikin = [pts[0]];
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i];
+            const b = pts[i + 1];
+            chaikin.push({
+              x: a.x * 0.75 + b.x * 0.25,
+              y: a.y * 0.75 + b.y * 0.25,
+              p: a.p * 0.75 + b.p * 0.25,
+              t: a.t
+            });
+            chaikin.push({
+              x: a.x * 0.25 + b.x * 0.75,
+              y: a.y * 0.25 + b.y * 0.75,
+              p: a.p * 0.25 + b.p * 0.75,
+              t: b.t
+            });
+          }
+          chaikin.push(pts[pts.length - 1]);
+          pts = chaikin;
+        }
+
+        return pts;
+      }
+
+      /**
+       * Checks whether a stroke is roughly straight so hold-to-snap can
+       * straighten underlines, arrows, and boxes without affecting letters.
+       */
+      function trySnapStraightLine(stroke) {
+        const pts = stroke.points;
+        if (!pts || pts.length < 4) return false;
+        const start = pts[0];
+        const end = pts[pts.length - 1];
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const chord = Math.hypot(dx, dy);
+        if (chord < 42) return false;
+
+        let maxDev = 0;
+        for (let i = 1; i < pts.length - 1; i++) {
+          const dist = Math.abs(dy * pts[i].x - dx * pts[i].y + end.x * start.y - end.y * start.x) / chord;
+          if (dist > maxDev) maxDev = dist;
+        }
+
+        // Only snap if points stay reasonably close to the straight chord
+        if (maxDev / chord < 0.14) {
+          stroke.points = [
+            { x: start.x, y: start.y, p: 0.5, t: start.t },
+            { x: end.x, y: end.y, p: 0.5, t: end.t }
+          ];
+          stroke.snapped = true;
+          return true;
+        }
+        return false;
+      }
+
+      function computeWidthForPressure(baseWidth, pressure) {
+        // Gentle gamma curve + generous minimum floor prevents wispy/broken handwriting
+        const clamped = clamp(pressure, 0.05, 1);
+        const curved = Math.pow(clamped, 0.72);
+        const minFactor = 0.62;
+        const maxFactor = 1.32;
+        return baseWidth * (minFactor + (maxFactor - minFactor) * curved);
+      }
+
+      function renderStroke(ctx, stroke) {
+        const pts = stroke.points;
+        if (!pts || pts.length === 0) return;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (stroke.mode === 'eraser') {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.strokeStyle = 'rgba(0,0,0,1)';
+          ctx.fillStyle = 'rgba(0,0,0,1)';
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.strokeStyle = stroke.color;
+          ctx.fillStyle = stroke.color;
+          ctx.globalAlpha = stroke.opacity;
+        }
+
+        // Single tap dot
+        if (pts.length === 1) {
+          const r = Math.max(0.75, stroke.size * 0.5);
+          ctx.beginPath();
+          ctx.arc(pts[0].x, pts[0].y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+
+        // Straight snapped 2-point segment
+        if (pts.length === 2) {
+          ctx.lineWidth = stroke.size;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Use variable-width smooth segments only for opaque pen strokes with pressure data
+        const useVariableWidth =
+          stroke.mode === 'pen' &&
+          stroke.usePressure &&
+          stroke.opacity >= 0.99 &&
+          !stroke.snapped;
+
+        if (useVariableWidth) {
+          let prevWidth = computeWidthForPressure(stroke.size, pts[0].p);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const p0 = pts[i - 1];
+            const p1 = pts[i];
+            const p2 = pts[i + 1];
+            const midStartX = i === 1 ? p0.x : (p0.x + p1.x) * 0.5;
+            const midStartY = i === 1 ? p0.y : (p0.y + p1.y) * 0.5;
+            const midEndX = (p1.x + p2.x) * 0.5;
+            const midEndY = (p1.y + p2.y) * 0.5;
+
+            const targetW = computeWidthForPressure(stroke.size, p1.p);
+            const w = prevWidth * 0.6 + targetW * 0.4;
+            prevWidth = w;
+
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            ctx.moveTo(midStartX, midStartY);
+            ctx.quadraticCurveTo(p1.x, p1.y, midEndX, midEndY);
+            ctx.stroke();
+          }
+          // Final tail segment
+          const lastIdx = pts.length - 1;
+          const prev = pts[lastIdx - 1];
+          const last = pts[lastIdx];
+          ctx.lineWidth = prevWidth;
+          ctx.beginPath();
+          ctx.moveTo((pts[lastIdx - 2].x + prev.x) * 0.5, (pts[lastIdx - 2].y + prev.y) * 0.5);
+          ctx.quadraticCurveTo(prev.x, prev.y, last.x, last.y);
+          ctx.stroke();
+        } else {
+          // Single continuous quadratic spline (zero seam artifacts for highlighters & erasers)
+          ctx.lineWidth = stroke.size;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const midX = (pts[i].x + pts[i + 1].x) * 0.5;
+            const midY = (pts[i].y + pts[i + 1].y) * 0.5;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last.x, last.y);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function redrawAllStrokes() {
+        drawCtx.save();
+        drawCtx.setTransform(1, 0, 0, 1, 0, 0);
+        drawCtx.clearRect(0, 0, dom.drawCanvas.width, dom.drawCanvas.height);
+        drawCtx.restore();
+
+        for (let i = 0; i < state.strokes.length; i++) {
+          renderStroke(drawCtx, state.strokes[i]);
+        }
+        clearLiveCanvas();
+        updateEmptyHint();
+      }
+
+      function clearLiveCanvas() {
+        liveCtx.save();
+        liveCtx.setTransform(1, 0, 0, 1, 0, 0);
+        liveCtx.clearRect(0, 0, dom.liveCanvas.width, dom.liveCanvas.height);
+        liveCtx.restore();
+      }
+
+      function scheduleLiveRender() {
+        if (state.rafPending) return;
+        state.rafPending = true;
+        requestAnimationFrame(() => {
+          state.rafPending = false;
+          if (!state.activeStroke) return;
+          if (state.activeStroke.mode === 'eraser') {
+            redrawAllStrokes();
+            renderStroke(drawCtx, state.activeStroke);
+          } else {
+            clearLiveCanvas();
+            renderStroke(liveCtx, state.activeStroke);
+          }
+        });
+      }
+
+      /* Whole-stroke eraser hit testing */
+      function hitTestStrokeAtPoint(x, y, radius) {
+        const removed = [];
+        const remaining = [];
+        const rSqBase = radius * radius;
+
+        for (let i = 0; i < state.strokes.length; i++) {
+          const s = state.strokes[i];
+          if (s.mode === 'eraser') {
+            remaining.push(s);
+            continue;
+          }
+          const r = radius + s.size * 0.5;
+          const rSq = r * r;
+          let hit = false;
+          const pts = s.points;
+
+          for (let j = 0; j < pts.length; j++) {
+            const dx = pts[j].x - x;
+            const dy = pts[j].y - y;
+            if (dx * dx + dy * dy <= Math.max(rSq, rSqBase)) {
+              hit = true;
+              break;
+            }
+            if (j > 0) {
+              if (distToSegmentSq(x, y, pts[j - 1].x, pts[j - 1].y, pts[j].x, pts[j].y) <= rSq) {
+                hit = true;
+                break;
+              }
+            }
+          }
+
+          if (!hit) {
+            remaining.push(s);
+          } else {
+            removed.push(s);
+          }
+        }
+
+        if (removed.length > 0) {
+          state.strokes = remaining;
+          state.eraseDidChange = true;
+          redrawAllStrokes();
+        }
+      }
+
+      function distToSegmentSq(px, py, x1, y1, x2, y2) {
+        const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+        if (l2 === 0) return (px - x1) ** 2 + (py - y1) ** 2;
+        const t = clamp(((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2, 0, 1);
+        const projX = x1 + t * (x2 - x1);
+        const projY = y1 + t * (y2 - y1);
+        return (px - projX) ** 2 + (py - projY) ** 2;
+      }
+
+      function clearSnapTimer() {
+        if (state.snapTimer) {
+          clearTimeout(state.snapTimer);
+          state.snapTimer = null;
+        }
+      }
+
+      function armSnapTimer(pt) {
+        clearSnapTimer();
+        if (!settings.lineSnap || !state.activeStroke || state.activeStroke.mode !== 'pen' || state.strokeSnapped) return;
+        state.snapAnchor = { x: pt.x, y: pt.y };
+        state.snapTimer = setTimeout(() => {
+          if (state.activeStroke && !state.strokeSnapped && trySnapStraightLine(state.activeStroke)) {
+            state.strokeSnapped = true;
+            scheduleLiveRender();
+          }
+        }, 460);
+      }
+
+      /* ============================================================
+         POINTER EVENT HANDLERS (APPLE PENCIL ONLY / FINGER REJECTION)
+         ============================================================ */
+      function maybeShowPalmHint() {
+        if (!settings.showPalmHint) return;
+        const now = Date.now();
+        if (now - state.lastPalmToastAt < 3500) return;
+        state.lastPalmToastAt = now;
+        showToast('Finger touch ignored — write with Apple Pencil');
+      }
+
+      function updateEraserCursor(evt) {
+        if (state.tool !== 'eraser' || state.layerOnTop || !isInputAllowed(evt.pointerType)) {
+          dom.eraserCursor.classList.remove('is-visible');
+          return;
+        }
+        const size = state.eraserSize;
+        dom.eraserCursor.style.width = size + 'px';
+        dom.eraserCursor.style.height = size + 'px';
+        dom.eraserCursor.style.left = evt.clientX + 'px';
+        dom.eraserCursor.style.top = evt.clientY + 'px';
+        dom.eraserCursor.classList.add('is-visible');
+      }
+
+      function onPointerDown(evt) {
+        // Close any open popover when writing begins
+        if (state.openPopover) closePopovers();
+
+        if (state.tool === 'pointer' || state.layerOnTop) return;
+
+        // Strictly reject finger/palm touches from drawing!
+        if (!isInputAllowed(evt.pointerType)) {
+          if (evt.pointerType === 'touch') {
+            maybeShowPalmHint();
+          }
+          return;
+        }
+
+        // Only track one active writing implement at a time
+        if (state.activePointerId !== null) return;
+
+        evt.preventDefault();
+        try {
+          dom.drawCanvas.setPointerCapture(evt.pointerId);
+        } catch {
+          // Ignore if browser refuses capture
+        }
+
+        state.activePointerId = evt.pointerId;
+        state.strokeSnapped = false;
+        const pt = getCanvasPoint(evt);
+
+        updateEraserCursor(evt);
+
+        if (state.tool === 'eraser' && settings.eraserMode === 'stroke') {
+          state.eraseSnapshotBefore = state.strokes.slice();
+          state.eraseDidChange = false;
+          state.activeStroke = { mode: 'stroke-eraser' };
+          hitTestStrokeAtPoint(pt.x, pt.y, state.eraserSize * 0.5);
+          return;
+        }
+
+        const isEraser = state.tool === 'eraser';
+        const stroke = {
+          mode: isEraser ? 'eraser' : 'pen',
+          color: state.lineColor,
+          size: isEraser ? state.eraserSize : state.lineWeight,
+          opacity: isEraser ? 1 : state.lineOpacity,
+          usePressure: !isEraser && settings.pressureEnabled && evt.pointerType === 'pen',
+          snapped: false,
+          points: [pt]
+        };
+
+        state.activeStroke = stroke;
+        state.stabPoint = { x: pt.x, y: pt.y };
+        armSnapTimer(pt);
+        scheduleLiveRender();
+      }
+
+      function onPointerMove(evt) {
+        updateEraserCursor(evt);
+
+        if (state.activePointerId !== evt.pointerId || !state.activeStroke) return;
+        evt.preventDefault();
+
+        const coalesced = typeof evt.getCoalescedEvents === 'function' ? evt.getCoalescedEvents() : null;
+        const events = (coalesced && coalesced.length > 0) ? coalesced : [evt];
+
+        if (state.activeStroke.mode === 'stroke-eraser') {
+          for (const ce of events) {
+            const pt = getCanvasPoint(ce);
+            hitTestStrokeAtPoint(pt.x, pt.y, state.eraserSize * 0.5);
+          }
+          return;
+        }
+
+        // If stroke was already snapped to a straight line, drag only moves endpoint cleanly
+        if (state.strokeSnapped) {
+          const lastPt = getCanvasPoint(events[events.length - 1]);
+          state.activeStroke.points[1] = lastPt;
+          scheduleLiveRender();
+          return;
+        }
+
+        // Real-time pull-string (StreamLine) stabilization for shaky/poor handwriting
+        const stabFactor = (settings.stabilization / 100) * 0.72; // 0 .. 0.65
+        const minDist = 0.8 + (settings.smoothing / 100) * 1.6;
+        const pts = state.activeStroke.points;
+
+        for (const ce of events) {
+          const raw = getCanvasPoint(ce);
+          const sx = state.stabPoint.x + (raw.x - state.stabPoint.x) * (1 - stabFactor);
+          const sy = state.stabPoint.y + (raw.y - state.stabPoint.y) * (1 - stabFactor);
+          state.stabPoint.x = sx;
+          state.stabPoint.y = sy;
+
+          const prev = pts[pts.length - 1];
+          const dist = Math.hypot(sx - prev.x, sy - prev.y);
+          if (dist >= minDist) {
+            pts.push({ x: sx, y: sy, p: raw.p, t: raw.t });
+          }
+
+          // Re-arm line snap timer when moving noticeably past anchor
+          if (state.snapAnchor && Math.hypot(raw.x - state.snapAnchor.x, raw.y - state.snapAnchor.y) > 5) {
+            armSnapTimer(raw);
+          }
+        }
+
+        scheduleLiveRender();
+      }
+
+      function finishActiveStroke(evt) {
+        if (evt && state.activePointerId !== evt.pointerId) return;
+        clearSnapTimer();
+        dom.eraserCursor.classList.remove('is-visible');
+
+        const stroke = state.activeStroke;
+        const pid = state.activePointerId;
+        state.activeStroke = null;
+        state.activePointerId = null;
+        state.stabPoint = null;
+        state.snapAnchor = null;
+
+        if (pid !== null) {
+          try {
+            dom.drawCanvas.releasePointerCapture(pid);
+          } catch {
+            // ignore
+          }
+        }
+
+        if (!stroke) return;
+
+        if (stroke.mode === 'stroke-eraser') {
+          if (state.eraseDidChange && state.eraseSnapshotBefore) {
+            state.undoStack.push({
+              type: 'replace',
+              before: state.eraseSnapshotBefore,
+              after: state.strokes.slice()
+            });
+            state.redoStack = [];
+            updateUndoRedoButtons();
+          }
+          state.eraseSnapshotBefore = null;
+          state.eraseDidChange = false;
+          return;
+        }
+
+        // Gentle post-smoothing pass (unless snapped ruler-straight or eraser dot)
+        if (!stroke.snapped && stroke.points.length >= 4 && stroke.mode === 'pen') {
+          stroke.points = smoothStrokePoints(stroke.points, settings.smoothing);
+        }
+
+        // Commit stroke to main canvas & vector history
+        state.strokes.push(stroke);
+        state.undoStack.push({ type: 'push', stroke });
+        state.redoStack = [];
+
+        clearLiveCanvas();
+        renderStroke(drawCtx, stroke);
+        updateUndoRedoButtons();
+        updateEmptyHint();
+      }
+
+      // Prevent iPadOS Safari Scribble / magnifying loupe when Apple Pencil touches canvas
+      dom.drawCanvas.addEventListener('touchstart', (e) => {
+        if (state.tool === 'pointer' || state.layerOnTop) return;
+        for (const touch of e.changedTouches) {
+          if (touch.touchType === 'stylus') {
+            e.preventDefault();
+            return;
+          }
+        }
+        // Reject finger drawing visually/silently (pointerdown also guards this)
+        e.preventDefault();
+      }, { passive: false });
+
+      dom.drawCanvas.addEventListener('pointerdown', onPointerDown);
+      dom.drawCanvas.addEventListener('pointermove', onPointerMove);
+      dom.drawCanvas.addEventListener('pointerup', finishActiveStroke);
+      dom.drawCanvas.addEventListener('pointercancel', finishActiveStroke);
+      dom.drawCanvas.addEventListener('pointerleave', () => {
+        dom.eraserCursor.classList.remove('is-visible');
+      });
+
+      /* ============================================================
+         UNDO / REDO / CLEAR / SAVE PNG
+         ============================================================ */
+      function updateUndoRedoButtons() {
+        dom.btnUndo.disabled = state.undoStack.length === 0;
+        dom.btnRedo.disabled = state.redoStack.length === 0;
+      }
+
+      function performUndo() {
+        if (state.undoStack.length === 0) return;
+        const action = state.undoStack.pop();
+        if (action.type === 'push') {
+          state.strokes.pop();
+        } else if (action.type === 'clear') {
+          state.strokes = action.strokes.slice();
+        } else if (action.type === 'replace') {
+          state.strokes = action.before.slice();
+        }
+        state.redoStack.push(action);
+        redrawAllStrokes();
+        updateUndoRedoButtons();
+      }
+
+      function performRedo() {
+        if (state.redoStack.length === 0) return;
+        const action = state.redoStack.pop();
+        if (action.type === 'push') {
+          state.strokes.push(action.stroke);
+        } else if (action.type === 'clear') {
+          state.strokes = [];
+        } else if (action.type === 'replace') {
+          state.strokes = action.after.slice();
+        }
+        state.undoStack.push(action);
+        redrawAllStrokes();
+        updateUndoRedoButtons();
+      }
+
+      function clearCanvasPage() {
+        if (state.strokes.length === 0) {
+          showToast('Canvas is already clear');
+          closePopovers();
+          return;
+        }
+        state.undoStack.push({ type: 'clear', strokes: state.strokes.slice() });
+        state.redoStack = [];
+        state.strokes = [];
+        redrawAllStrokes();
+        updateUndoRedoButtons();
+        closePopovers();
+        showToast('Canvas cleared — tap Undo to restore');
+      }
+
+      async function saveCanvasAsImage() {
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = dom.drawCanvas.width;
+        exportCanvas.height = dom.drawCanvas.height;
+        const eCtx = exportCanvas.getContext('2d');
+
+        if (settings.exportWhiteBg) {
+          eCtx.fillStyle = '#ffffff';
+          eCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+        }
+
+        eCtx.drawImage(dom.drawCanvas, 0, 0);
+
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const filename = `inklayer-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.png`;
+
+        exportCanvas.toBlob(async (blob) => {
+          if (!blob) {
+            showToast('Could not generate PNG image');
+            return;
+          }
+
+          // Prefer native iPad Share Sheet ("Save Image", "Save to Files", AirDrop) when supported
+          const isTouchDevice = navigator.maxTouchPoints > 0 && /iPad|iPhone|Macintosh/.test(navigator.userAgent);
+          if (isTouchDevice && navigator.share && navigator.canShare) {
+            try {
+              const file = new File([blob], filename, { type: 'image/png' });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: 'InkLayer Canvas' });
+                showToast(settings.exportWhiteBg ? 'PNG shared / saved' : 'Transparent PNG shared / saved');
+                return;
+              }
+            } catch (err) {
+              if (err && err.name === 'AbortError') return;
+              // Fall through to standard download
+            }
+          }
+
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          showToast(settings.exportWhiteBg ? 'Saved PNG (white background)' : 'Saved transparent PNG');
+        }, 'image/png');
+      }
+
+      /* ============================================================
+         UI SYNCHRONIZATION & POPOVERS
+         ============================================================ */
+      function setTool(tool) {
+        if (!['pencil', 'eraser', 'pointer'].includes(tool)) return;
+        state.tool = tool;
+        dom.body.dataset.tool = tool;
+
+        dom.toolPencil.setAttribute('aria-pressed', String(tool === 'pencil'));
+        dom.toolEraser.setAttribute('aria-pressed', String(tool === 'eraser'));
+        dom.toolPointer.setAttribute('aria-pressed', String(tool === 'pointer'));
+
+        updateWeightButtonUI();
+        if (state.openPopover === 'weight') buildWeightPopoverUI();
+      }
+
+      function updateWeightButtonUI() {
+        const isEraser = state.tool === 'eraser';
+        const val = isEraser ? state.eraserSize : state.lineWeight;
+        const dotSize = isEraser
+          ? clamp(val * 0.25, 6, 18)
+          : clamp(val * 1.15, 3, 18);
+
+        dom.weightBtnDot.style.width = dotSize + 'px';
+        dom.weightBtnDot.style.height = dotSize + 'px';
+        dom.weightBtnDot.style.backgroundColor = isEraser ? '#8e8e93' : state.lineColor;
+        dom.weightBtnLabel.textContent = Number.isInteger(val) ? String(val) : val.toFixed(1);
+      }
+
+      function updateColorButtonUI() {
+        dom.colorBtnSwatch.style.backgroundColor = state.lineColor;
+        dom.colorBtnSwatch.style.opacity = String(state.lineOpacity);
+        dom.colorHexLabel.textContent = state.lineColor.toUpperCase();
+        dom.customColorInput.value = state.lineColor;
+        dom.opacitySlider.value = String(Math.round(state.lineOpacity * 100));
+        dom.opacityValueLabel.textContent = Math.round(state.lineOpacity * 100) + '%';
+        updateWeightButtonUI();
+
+        dom.swatchGrid.querySelectorAll('.swatch-btn').forEach((btn) => {
+          btn.classList.toggle('is-selected', btn.dataset.color.toLowerCase() === state.lineColor.toLowerCase());
+        });
+
+        dom.strokePreviewPath.setAttribute('stroke', state.lineColor);
+        dom.strokePreviewPath.setAttribute('stroke-opacity', String(state.lineOpacity));
+      }
+
+      function setLayerOnTop(onTop) {
+        state.layerOnTop = Boolean(onTop);
+        dom.body.dataset.layerTop = String(state.layerOnTop);
+        dom.layersContainer.classList.toggle('is-on-top', state.layerOnTop);
+        dom.btnLayerToggle.setAttribute('aria-pressed', String(state.layerOnTop));
+        dom.btnLayerToggle.classList.toggle('is-layer-top', state.layerOnTop);
+        dom.btnLayerToggle.classList.toggle('is-canvas-top', !state.layerOnTop);
+        dom.layerToggleLabel.textContent = state.layerOnTop ? 'Layer Top' : 'Canvas Top';
+      }
+
+      function setToolbarPosition(pos) {
+        const next = pos === 'bottom' ? 'bottom' : 'top';
+        state.toolbarPosition = next;
+        dom.toolbarWrap.dataset.position = next;
+        dom.toolbarShowTab.dataset.position = next;
+        dom.body.dataset.toolbarPos = next;
+
+        const isBottom = next === 'bottom';
+        dom.btnDockToggle.title = isBottom ? 'Move toolbar to top' : 'Move toolbar to bottom';
+        dom.dockIcon.innerHTML = isBottom
+          ? '<rect x="3" y="3" width="18" height="18" rx="3"/><line x1="7" y1="7" x2="17" y2="7"/>'
+          : '<rect x="3" y="3" width="18" height="18" rx="3"/><line x1="7" y1="17" x2="17" y2="17"/>';
+
+        if (state.openPopover) positionPopover(state.openPopover);
+      }
+
+      function setToolbarHidden(hidden) {
+        state.toolbarHidden = Boolean(hidden);
+        if (hidden) closePopovers();
+        dom.toolbarWrap.classList.toggle('is-hidden', state.toolbarHidden);
+        dom.toolbarShowTab.classList.toggle('is-visible', state.toolbarHidden);
+      }
+
+      function updateEmptyHint() {
+        const shouldHide = state.strokes.length > 0 || Boolean(state.activeLinkId);
+        dom.emptyHint.classList.toggle('is-hidden', shouldHide);
+      }
+
+      function buildWeightPopoverUI() {
+        const isEraser = state.tool === 'eraser';
+        const presets = isEraser ? ERASER_WEIGHT_PRESETS : PEN_WEIGHT_PRESETS;
+        const current = isEraser ? state.eraserSize : state.lineWeight;
+
+        dom.weightPopoverHeading.textContent = isEraser ? 'Eraser Size' : 'Line Weight';
+        dom.weightPopoverValue.textContent = `${Number.isInteger(current) ? current : current.toFixed(1)} px`;
+
+        dom.weightSlider.min = isEraser ? '8' : '1';
+        dom.weightSlider.max = isEraser ? '80' : '28';
+        dom.weightSlider.step = isEraser ? '2' : '0.5';
+        dom.weightSlider.value = String(current);
+
+        dom.strokePreviewPath.setAttribute('stroke', isEraser ? '#8e8e93' : state.lineColor);
+        dom.strokePreviewPath.setAttribute('stroke-opacity', isEraser ? '0.6' : String(state.lineOpacity));
+        dom.strokePreviewPath.setAttribute('stroke-width', String(clamp(current, 1, 26)));
+
+        dom.weightPresets.innerHTML = '';
+        presets.forEach((size) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'preset-btn' + (Math.abs(size - current) < 0.01 ? ' is-selected' : '');
+          btn.title = `${size} px`;
+          const visual = isEraser ? clamp(size * 0.25, 5, 20) : clamp(size * 1.15, 3, 20);
+          btn.innerHTML = `<span class="dot" style="width:${visual}px;height:${visual}px;"></span>`;
+          btn.addEventListener('click', () => {
+            if (isEraser) {
+              state.eraserSize = size;
+            } else {
+              state.lineWeight = size;
+            }
+            updateWeightButtonUI();
+            buildWeightPopoverUI();
+          });
+          dom.weightPresets.appendChild(btn);
+        });
+      }
+
+      function buildColorSwatches() {
+        dom.swatchGrid.innerHTML = '';
+        COLOR_SWATCHES.forEach((hex) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'swatch-btn';
+          btn.dataset.color = hex;
+          btn.style.backgroundColor = hex;
+          btn.setAttribute('aria-label', `Color ${hex}`);
+          btn.addEventListener('click', () => {
+            state.lineColor = hex;
+            updateColorButtonUI();
+          });
+          dom.swatchGrid.appendChild(btn);
+        });
+      }
+
+      function positionPopover(name) {
+        const map = {
+          weight: { el: dom.popoverWeight, anchor: dom.btnWeight },
+          color: { el: dom.popoverColor, anchor: dom.btnColor },
+          clear: { el: dom.popoverClear, anchor: dom.btnClear }
+        };
+        const entry = map[name];
+        if (!entry) return;
+
+        const rect = entry.anchor.getBoundingClientRect();
+        const popRect = entry.el.getBoundingClientRect();
+        const popW = popRect.width || 256;
+        const popH = popRect.height || 200;
+
+        let left = rect.left + rect.width / 2 - popW / 2;
+        left = clamp(left, 12, window.innerWidth - popW - 12);
+
+        entry.el.style.left = left + 'px';
+        if (state.toolbarPosition === 'top') {
+          entry.el.style.top = (rect.bottom + 10) + 'px';
+          entry.el.style.bottom = 'auto';
+        } else {
+          entry.el.style.bottom = (window.innerHeight - rect.top + 10) + 'px';
+          entry.el.style.top = 'auto';
+        }
+        // Keep safely within viewport height
+        if (state.toolbarPosition === 'top' && rect.bottom + 10 + popH > window.innerHeight - 12) {
+          entry.el.style.top = Math.max(12, window.innerHeight - popH - 12) + 'px';
+        }
+      }
+
+      function togglePopover(name) {
+        if (state.openPopover === name) {
+          closePopovers();
+          return;
+        }
+        closePopovers();
+        state.openPopover = name;
+
+        if (name === 'weight') {
+          buildWeightPopoverUI();
+          dom.popoverWeight.classList.add('is-open');
+          dom.btnWeight.classList.add('is-open');
+          dom.btnWeight.setAttribute('aria-expanded', 'true');
+        } else if (name === 'color') {
+          updateColorButtonUI();
+          dom.popoverColor.classList.add('is-open');
+          dom.btnColor.classList.add('is-open');
+          dom.btnColor.setAttribute('aria-expanded', 'true');
+        } else if (name === 'clear') {
+          dom.popoverClear.classList.add('is-open');
+          dom.btnClear.classList.add('is-open');
+          dom.btnClear.setAttribute('aria-expanded', 'true');
+        }
+
+        requestAnimationFrame(() => positionPopover(name));
+      }
+
+      function closePopovers() {
+        state.openPopover = null;
+        [dom.popoverWeight, dom.popoverColor, dom.popoverClear].forEach((p) => p.classList.remove('is-open'));
+        [dom.btnWeight, dom.btnColor, dom.btnClear].forEach((b) => {
+          b.classList.remove('is-open');
+          b.setAttribute('aria-expanded', 'false');
+        });
+      }
+
+      /* ============================================================
+         STORED LINKS DROPDOWN & SETTINGS LIST RENDERING
+         ============================================================ */
+      function renderLinksDropdown() {
+        const currentVal = state.activeLinkId;
+        dom.linkSelect.innerHTML = '';
+
+        const noneOpt = document.createElement('option');
+        noneOpt.value = '';
+        noneOpt.textContent = settings.links.length === 0 ? 'No links saved' : 'None (Transparent)';
+        dom.linkSelect.appendChild(noneOpt);
+
+        settings.links.forEach((link) => {
+          const opt = document.createElement('option');
+          opt.value = link.id;
+          opt.textContent = link.title;
+          dom.linkSelect.appendChild(opt);
+        });
+
+        if (settings.links.length === 0) {
+          const addOpt = document.createElement('option');
+          addOpt.value = '__manage__';
+          addOpt.textContent = '+ Add links in Settings…';
+          dom.linkSelect.appendChild(addOpt);
+        }
+
+        if (currentVal && settings.links.some((l) => l.id === currentVal)) {
+          dom.linkSelect.value = currentVal;
+        } else {
+          dom.linkSelect.value = '';
+        }
+      }
+
+      function getTypeLabel(type) {
+        switch (type) {
+          case 'slides': return 'Slides';
+          case 'doc': return 'Doc';
+          case 'sheet': return 'Sheet';
+          case 'pdf': return 'PDF';
+          case 'drive': return 'Drive';
+          default: return 'Web';
+        }
+      }
+
+      function renderLinksManagerList() {
+        dom.linksList.innerHTML = '';
+
+        if (settings.links.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'links-empty';
+          empty.textContent = 'No links stored yet. Paste a Google Slides, Google Doc, PDF, or web link above.';
+          dom.linksList.appendChild(empty);
+          return;
+        }
+
+        settings.links.forEach((link) => {
+          const row = document.createElement('div');
+          row.className = 'link-item';
+
+          const badge = document.createElement('span');
+          badge.className = 'link-badge';
+          badge.dataset.type = link.type;
+          badge.textContent = getTypeLabel(link.type);
+
+          const meta = document.createElement('div');
+          meta.className = 'link-meta';
+
+          const name = document.createElement('div');
+          name.className = 'link-name';
+          name.textContent = link.title;
+
+          const url = document.createElement('div');
+          url.className = 'link-url';
+          url.textContent = link.url;
+          url.title = link.url;
+
+          meta.appendChild(name);
+          meta.appendChild(url);
+
+          const actions = document.createElement('div');
+          actions.className = 'link-actions';
+
+          const openBtn = document.createElement('button');
+          openBtn.type = 'button';
+          openBtn.className = 'btn btn-sm';
+          openBtn.textContent = state.activeLinkId === link.id ? 'Active' : 'Display';
+          openBtn.addEventListener('click', () => {
+            dom.linkSelect.value = link.id;
+            ensureAndShowLayer(link.id);
+            closeSettings();
+            showToast(`Displaying ${link.title}`);
+          });
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'btn btn-sm btn-danger';
+          removeBtn.textContent = 'Remove';
+          removeBtn.setAttribute('aria-label', `Remove ${link.title}`);
+          removeBtn.addEventListener('click', () => {
+            settings.links = settings.links.filter((l) => l.id !== link.id);
+            removeLayerElement(link.id);
+            persistSettings('Link removed');
+            renderLinksDropdown();
+            renderLinksManagerList();
+            showToast(`Removed ${link.title}`);
+          });
+
+          actions.appendChild(openBtn);
+          actions.appendChild(removeBtn);
+
+          row.appendChild(badge);
+          row.appendChild(meta);
+          row.appendChild(actions);
+          dom.linksList.appendChild(row);
+        });
+      }
+
+      /* ============================================================
+         SETTINGS MODAL OPEN / CLOSE / BINDINGS
+         ============================================================ */
+      function populateSettingsForm() {
+        dom.setInputMode.value = settings.inputMode;
+        dom.setPalmHint.checked = settings.showPalmHint;
+        dom.setEraserMode.value = settings.eraserMode;
+        dom.setSmoothing.value = String(settings.smoothing);
+        dom.setSmoothingVal.textContent = settings.smoothing + '%';
+        dom.setStabilization.value = String(settings.stabilization);
+        dom.setStabilizationVal.textContent = settings.stabilization + '%';
+        dom.setPressure.checked = settings.pressureEnabled;
+        dom.setLineSnap.checked = settings.lineSnap;
+        dom.setDefaultTool.value = settings.defaultTool;
+        dom.setToolbarPos.value = settings.toolbarPosition;
+        dom.setLayerOrder.value = settings.layerOnTop ? 'layer' : 'canvas';
+        dom.setGuideStyle.value = settings.guideStyle;
+        dom.setBackdropTheme.value = settings.backdropTheme;
+        dom.setExportWhite.checked = settings.exportWhiteBg;
+        renderLinksManagerList();
+      }
+
+      function applyBackdropAndGuides() {
+        dom.backdrop.dataset.theme = settings.backdropTheme;
+        dom.guideOverlay.dataset.guide = settings.guideStyle;
+      }
+
+      function openSettings(focusUrlField) {
+        closePopovers();
+        populateSettingsForm();
+        dom.linkFormFeedback.textContent = '';
+        dom.settingsOverlay.classList.add('is-open');
+        if (focusUrlField) {
+          setTimeout(() => dom.linkUrlInput.focus(), 140);
+        }
+      }
+
+      function closeSettings() {
+        dom.settingsOverlay.classList.remove('is-open');
+      }
+
+      /* ============================================================
+         TOAST HELPER
+         ============================================================ */
+      function showToast(msg, duration = 2200) {
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        dom.toastStack.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('is-visible'));
+        setTimeout(() => {
+          el.classList.remove('is-visible');
+          setTimeout(() => el.remove(), 220);
+        }, duration);
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[ch]));
+      }
+
+      /* ============================================================
+         WIRE UP EVENTS
+         ============================================================ */
+      dom.toolPencil.addEventListener('click', () => setTool('pencil'));
+      dom.toolEraser.addEventListener('click', () => setTool('eraser'));
+      dom.toolPointer.addEventListener('click', () => setTool('pointer'));
+
+      dom.btnWeight.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePopover('weight');
+      });
+
+      dom.weightSlider.addEventListener('input', () => {
+        const val = parseFloat(dom.weightSlider.value);
+        if (state.tool === 'eraser') {
+          state.eraserSize = val;
+        } else {
+          state.lineWeight = val;
+        }
+        updateWeightButtonUI();
+        dom.weightPopoverValue.textContent = `${Number.isInteger(val) ? val : val.toFixed(1)} px`;
+        dom.strokePreviewPath.setAttribute('stroke-width', String(clamp(val, 1, 26)));
+        dom.weightPresets.querySelectorAll('.preset-btn').forEach((b) => {
+          b.classList.toggle('is-selected', Math.abs(parseFloat(b.title) - val) < 0.01);
+        });
+      });
+
+      dom.btnColor.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePopover('color');
+      });
+
+      dom.customColorInput.addEventListener('input', () => {
+        state.lineColor = dom.customColorInput.value;
+        updateColorButtonUI();
+      });
+
+      dom.opacitySlider.addEventListener('input', () => {
+        state.lineOpacity = clamp(Number(dom.opacitySlider.value) / 100, 0.15, 1);
+        updateColorButtonUI();
+      });
+
+      dom.btnUndo.addEventListener('click', performUndo);
+      dom.btnRedo.addEventListener('click', performRedo);
+
+      dom.btnClear.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePopover('clear');
+      });
+      dom.btnClearCancel.addEventListener('click', closePopovers);
+      dom.btnClearConfirm.addEventListener('click', clearCanvasPage);
+
+      dom.btnSave.addEventListener('click', saveCanvasAsImage);
+
+      dom.linkSelect.addEventListener('change', () => {
+        const val = dom.linkSelect.value;
+        if (val === '__manage__') {
+          dom.linkSelect.value = state.activeLinkId || '';
+          openSettings(true);
+          return;
+        }
+        ensureAndShowLayer(val);
+        if (val) {
+          const item = settings.links.find((l) => l.id === val);
+          if (item) showToast(`Layer active: ${item.title}`);
+        }
+      });
+
+      dom.btnLayerReload.addEventListener('click', reloadActiveLayer);
+      dom.btnLayerExternal.addEventListener('click', () => {
+        const item = settings.links.find((l) => l.id === state.activeLinkId);
+        if (item) window.open(item.url, '_blank', 'noopener,noreferrer');
+      });
+
+      dom.btnLayerToggle.addEventListener('click', () => {
+        setLayerOnTop(!state.layerOnTop);
+        showToast(state.layerOnTop ? 'Document layer is now on top' : 'Canvas layer is now on top');
+      });
+
+      dom.btnDockToggle.addEventListener('click', () => {
+        const nextPos = state.toolbarPosition === 'top' ? 'bottom' : 'top';
+        setToolbarPosition(nextPos);
+        settings.toolbarPosition = nextPos;
+        persistSettings();
+      });
+
+      dom.btnHideToolbar.addEventListener('click', () => setToolbarHidden(true));
+      dom.toolbarShowTab.addEventListener('click', () => setToolbarHidden(false));
+
+      dom.btnSettings.addEventListener('click', () => openSettings(false));
+      dom.btnSettingsClose.addEventListener('click', closeSettings);
+      dom.settingsOverlay.addEventListener('click', (e) => {
+        if (e.target === dom.settingsOverlay) closeSettings();
+      });
+
+      // Add Link form handler
+      dom.addLinkForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rawUrl = dom.linkUrlInput.value;
+        const customTitle = dom.linkTitleInput.value;
+        const record = createLinkRecord(rawUrl, customTitle);
+
+        if (!record) {
+          dom.linkFormFeedback.classList.remove('is-ok');
+          dom.linkFormFeedback.textContent = 'Please enter a valid http/https link (e.g. Google Slides, Google Doc, or PDF URL).';
+          dom.linkUrlInput.focus();
+          return;
+        }
+
+        settings.links.push(record);
+        persistSettings('Link added to local storage');
+        renderLinksDropdown();
+        renderLinksManagerList();
+
+        dom.linkUrlInput.value = '';
+        dom.linkTitleInput.value = '';
+        dom.linkFormFeedback.classList.add('is-ok');
+        dom.linkFormFeedback.textContent = `Added “${record.title}” (${getTypeLabel(record.type)}). Select it from the toolbar dropdown to create its layer.`;
+      });
+
+      // Settings live persistence bindings
+      dom.setInputMode.addEventListener('change', () => {
+        settings.inputMode = dom.setInputMode.value;
+        persistSettings();
+      });
+      dom.setPalmHint.addEventListener('change', () => {
+        settings.showPalmHint = dom.setPalmHint.checked;
+        persistSettings();
+      });
+      dom.setEraserMode.addEventListener('change', () => {
+        settings.eraserMode = dom.setEraserMode.value;
+        persistSettings();
+      });
+      dom.setSmoothing.addEventListener('input', () => {
+        settings.smoothing = Number(dom.setSmoothing.value);
+        dom.setSmoothingVal.textContent = settings.smoothing + '%';
+        persistSettings();
+      });
+      dom.setStabilization.addEventListener('input', () => {
+        settings.stabilization = Number(dom.setStabilization.value);
+        dom.setStabilizationVal.textContent = settings.stabilization + '%';
+        persistSettings();
+      });
+      dom.setPressure.addEventListener('change', () => {
+        settings.pressureEnabled = dom.setPressure.checked;
+        persistSettings();
+      });
+      dom.setLineSnap.addEventListener('change', () => {
+        settings.lineSnap = dom.setLineSnap.checked;
+        persistSettings();
+      });
+      dom.setDefaultTool.addEventListener('change', () => {
+        settings.defaultTool = dom.setDefaultTool.value;
+        persistSettings();
+      });
+      dom.setToolbarPos.addEventListener('change', () => {
+        settings.toolbarPosition = dom.setToolbarPos.value;
+        setToolbarPosition(settings.toolbarPosition);
+        persistSettings();
+      });
+      dom.setLayerOrder.addEventListener('change', () => {
+        settings.layerOnTop = dom.setLayerOrder.value === 'layer';
+        setLayerOnTop(settings.layerOnTop);
+        persistSettings();
+      });
+      dom.setGuideStyle.addEventListener('change', () => {
+        settings.guideStyle = dom.setGuideStyle.value;
+        applyBackdropAndGuides();
+        persistSettings();
+      });
+      dom.setBackdropTheme.addEventListener('change', () => {
+        settings.backdropTheme = dom.setBackdropTheme.value;
+        applyBackdropAndGuides();
+        persistSettings();
+      });
+      dom.setExportWhite.addEventListener('change', () => {
+        settings.exportWhiteBg = dom.setExportWhite.checked;
+        persistSettings();
+      });
+
+      dom.btnSaveDefaults.addEventListener('click', () => {
+        settings.defaultTool = state.tool;
+        settings.lineWeight = state.lineWeight;
+        settings.eraserSize = state.eraserSize;
+        settings.lineColor = state.lineColor;
+        settings.lineOpacity = state.lineOpacity;
+        settings.toolbarPosition = state.toolbarPosition;
+        settings.layerOnTop = state.layerOnTop;
+        persistSettings('Current tool, weight, color & layout saved as defaults');
+        populateSettingsForm();
+        showToast('Saved current setup as defaults');
+      });
+
+      dom.btnResetDefaults.addEventListener('click', () => {
+        // Preserve stored document links so users never lose saved links accidentally
+        const preservedLinks = settings.links.slice();
+        settings = { ...DEFAULT_SETTINGS, links: preservedLinks };
+        state.tool = settings.defaultTool;
+        state.lineWeight = settings.lineWeight;
+        state.eraserSize = settings.eraserSize;
+        state.lineColor = settings.lineColor;
+        state.lineOpacity = settings.lineOpacity;
+        setTool(state.tool);
+        setToolbarPosition(settings.toolbarPosition);
+        setLayerOnTop(settings.layerOnTop);
+        updateColorButtonUI();
+        applyBackdropAndGuides();
+        populateSettingsForm();
+        persistSettings('Defaults restored (saved links kept)');
+        showToast('Defaults restored');
+      });
+
+      // Dismiss popovers on outside click
+      document.addEventListener('pointerdown', (e) => {
+        if (!state.openPopover) return;
+        const popovers = [dom.popoverWeight, dom.popoverColor, dom.popoverClear];
+        const anchors = [dom.btnWeight, dom.btnColor, dom.btnClear];
+        if (popovers.some((p) => p.contains(e.target)) || anchors.some((a) => a.contains(e.target))) {
+          return;
+        }
+        closePopovers();
+      });
+
+      // Keyboard shortcuts (great for iPad Magic Keyboard & desktop)
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (dom.settingsOverlay.classList.contains('is-open')) {
+            closeSettings();
+          } else if (state.openPopover) {
+            closePopovers();
+          }
+          return;
+        }
+
+        // Ignore shortcuts while typing in inputs/selects
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) performRedo();
+          else performUndo();
+          return;
+        }
+
+        if (dom.settingsOverlay.classList.contains('is-open')) return;
+
+        switch (e.key.toLowerCase()) {
+          case 'p': setTool('pencil'); break;
+          case 'e': setTool('eraser'); break;
+          case 'v': setTool('pointer'); break;
+          case 'l':
+            setLayerOnTop(!state.layerOnTop);
+            showToast(state.layerOnTop ? 'Document layer is now on top' : 'Canvas layer is now on top');
+            break;
+          case 'h':
+            setToolbarHidden(!state.toolbarHidden);
+            break;
+          case ',':
+            openSettings(false);
+            break;
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        resizeCanvases();
+        if (state.openPopover) positionPopover(state.openPopover);
+      });
+
+      // Generate a crisp 180x180 PNG apple-touch-icon dynamically for iPad Home Screen installs
+      function setupIpadIconsAndManifest() {
+        try {
+          const ic = document.createElement('canvas');
+          ic.width = 180;
+          ic.height = 180;
+          const ictx = ic.getContext('2d');
+          const grad = ictx.createLinearGradient(0, 0, 180, 180);
+          grad.addColorStop(0, '#0a84ff');
+          grad.addColorStop(1, '#0056b3');
+          ictx.fillStyle = grad;
+          ictx.fillRect(0, 0, 180, 180);
+
+          // Stylized Apple Pencil glyph
+          ictx.save();
+          ictx.translate(90, 90);
+          ictx.rotate(-Math.PI / 4);
+          ictx.fillStyle = '#ffffff';
+          ictx.beginPath();
+          ictx.roundRect(-52, -13, 86, 26, 8);
+          ictx.fill();
+          ictx.fillStyle = '#cfe5ff';
+          ictx.beginPath();
+          ictx.roundRect(36, -13, 20, 26, 8);
+          ictx.fill();
+          ictx.fillStyle = '#1c1c1e';
+          ictx.beginPath();
+          ictx.moveTo(-52, -13);
+          ictx.lineTo(-76, 0);
+          ictx.lineTo(-52, 13);
+          ictx.closePath();
+          ictx.fill();
+          ictx.restore();
+
+          const pngUrl = ic.toDataURL('image/png');
+          const appleLink = document.getElementById('apple-touch-icon-link');
+          if (appleLink) appleLink.href = pngUrl;
+
+          const manifest = {
+            name: 'InkLayer',
+            short_name: 'InkLayer',
+            description: 'Transparent Apple Pencil annotation canvas with saved document layers',
+            display: 'standalone',
+            background_color: '#ffffff',
+            theme_color: '#f5f5f7',
+            icons: [{ src: pngUrl, sizes: '180x180', type: 'image/png' }]
+          };
+          const mLink = document.createElement('link');
+          mLink.rel = 'manifest';
+          mLink.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+          document.head.appendChild(mLink);
+        } catch {
+          // Non-critical fallback keeps inline SVG icons
+        }
+      }
+
+      /* ============================================================
+         INITIALIZE APP
+         ============================================================ */
+      function init() {
+        setupIpadIconsAndManifest();
+        buildColorSwatches();
+        setTool(state.tool);
+        setToolbarPosition(state.toolbarPosition);
+        setLayerOnTop(state.layerOnTop);
+        updateColorButtonUI();
+        applyBackdropAndGuides();
+        renderLinksDropdown();
+        updateUndoRedoButtons();
+        resizeCanvases();
+      }
+
+      init();
+    })();
+  </script>
 </body>
-
 </html>
