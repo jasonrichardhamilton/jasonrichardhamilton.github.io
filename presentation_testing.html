@@ -243,11 +243,6 @@
       pointer-events: auto;
     }
 
-    /* When canvas is on top AND pointer tool is selected, let interactions pass through to doc */
-    body[data-tool="pointer"] #layers-container .doc-layer.is-active {
-      pointer-events: auto;
-    }
-
     .doc-layer iframe {
       width: 100%;
       height: 100%;
@@ -333,6 +328,12 @@
       cursor: default;
     }
 
+    body[data-tool="pointer"] #draw-canvas {
+      z-index: 40;
+      pointer-events: auto;
+      cursor: none;
+    }
+
     /* Custom subtle circular eraser cursor */
     #eraser-cursor {
       position: fixed;
@@ -347,6 +348,20 @@
     }
 
     #eraser-cursor.is-visible {
+      opacity: 1;
+    }
+
+    #pointer-cursor {
+      position: fixed;
+      z-index: 41;
+      width: 30px;
+      height: 38px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 80ms ease;
+    }
+
+    #pointer-cursor.is-visible {
       opacity: 1;
     }
 
@@ -1478,6 +1493,9 @@
   <canvas id="draw-canvas" aria-label="Transparent Apple Pencil drawing canvas"></canvas>
   <canvas id="live-canvas" aria-hidden="true"></canvas>
   <div id="eraser-cursor" aria-hidden="true"></div>
+  <svg id="pointer-cursor" viewBox="0 0 30 38" aria-hidden="true">
+    <path d="M2 2v29l8-8 5 12 5-2-5-12h11L2 2z" fill="#111827" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+  </svg>
 
   <!-- Floating Glass Toolbar -->
   <div id="toolbar-wrap" data-position="top">
@@ -1499,7 +1517,7 @@
           </svg>
           <span class="btn-label">Eraser</span>
         </button>
-        <button id="tool-pointer" class="seg-btn" type="button" aria-pressed="false" title="Pointer / Interact with layer below (V)">
+        <button id="tool-pointer" class="seg-btn" type="button" aria-pressed="false" title="Point with Apple Pencil (V)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m4 4 7.07 16.97 2.51-7.39 7.39-2.51L4 4z"/>
             <path d="m13 13 6 6"/>
@@ -1979,6 +1997,7 @@
         drawCanvas: document.getElementById('draw-canvas'),
         liveCanvas: document.getElementById('live-canvas'),
         eraserCursor: document.getElementById('eraser-cursor'),
+        pointerCursor: document.getElementById('pointer-cursor'),
         toolbarWrap: document.getElementById('toolbar-wrap'),
         toolbar: document.getElementById('toolbar'),
         toolbarShowTab: document.getElementById('toolbar-show-tab'),
@@ -2736,6 +2755,16 @@
         dom.eraserCursor.classList.add('is-visible');
       }
 
+      function updatePointerCursor(evt) {
+        if (state.tool !== 'pointer' || evt.pointerType !== 'pen') {
+          dom.pointerCursor.classList.remove('is-visible');
+          return;
+        }
+        dom.pointerCursor.style.left = evt.clientX + 'px';
+        dom.pointerCursor.style.top = evt.clientY + 'px';
+        dom.pointerCursor.classList.add('is-visible');
+      }
+
       function onPointerDown(evt) {
         // Close any open popover when writing begins
         if (state.openPopover) closePopovers();
@@ -2792,6 +2821,7 @@
       }
 
       function onPointerMove(evt) {
+        updatePointerCursor(evt);
         updateEraserCursor(evt);
 
         if (state.activePointerId !== evt.pointerId || !state.activeStroke) return;
@@ -2915,6 +2945,7 @@
       dom.drawCanvas.addEventListener('pointercancel', finishActiveStroke);
       dom.drawCanvas.addEventListener('pointerleave', () => {
         dom.eraserCursor.classList.remove('is-visible');
+        dom.pointerCursor.classList.remove('is-visible');
       });
 
       /* ============================================================
@@ -3028,6 +3059,7 @@
         if (!['pencil', 'eraser', 'pointer'].includes(tool)) return;
         state.tool = tool;
         dom.body.dataset.tool = tool;
+        if (tool !== 'pointer') dom.pointerCursor.classList.remove('is-visible');
 
         dom.toolPencil.setAttribute('aria-pressed', String(tool === 'pencil'));
         dom.toolEraser.setAttribute('aria-pressed', String(tool === 'eraser'));
